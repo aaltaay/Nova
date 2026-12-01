@@ -17,7 +17,11 @@ from typing import Any, Callable, TypeVar
 import hod_momo_persist as _persist
 import hod_momo_state as _state
 from alerts.hooks import notify_hod_alert_async
-from constants import HOD_MOMO_FLUSH_TICK_SEC
+from constants import (
+    HOD_MOMO_DESK_HUNG_CLOSE_CODE,
+    HOD_MOMO_DESK_SEND_TIMEOUT_SEC,
+    HOD_MOMO_FLUSH_TICK_SEC,
+)
 from hod_momo_alert_queue import take_due
 from hod_momo_models import AlertObject, alert_to_dict
 
@@ -79,29 +83,86 @@ async def restate_feed(change: Callable[[], _Answer]) -> _Answer:
     return answer
 
 
-async def add_desk(ws: Any) -> None:
+async def add_desk(ws: Any) -> bool:
     """Join ``ws`` to the feed and send it today's whole list, under the feed lock.
 
-    No alert frame can reach the desk ahead of the list it adds to.
+    No alert frame can reach the desk ahead of the list it adds to. Answers
+    False when the desk did not take its list: it is out of the feed (and, if it
+    hung, its socket is being closed), so the caller stops serving it.
     """
     state = _state.get_state()
     async with state.feed_lock:
         state.hod_ws_clients.add(ws)
-        await ws.send_text(json.dumps(get_ws_initial_payload()))
+        joined = await _send_to_desk(ws, json.dumps(get_ws_initial_payload()))
+        if not joined:
+            state.hod_ws_clients.discard(ws)
+    return joined
 
 
 async def _send_to_desks(text: str) -> None:
-    """Send one frame to every open desk. A desk whose send fails is dropped; the rest still get it."""
+    """Send one frame to every open desk, all at once, each within the send limit.
+
+    A desk whose send fails or hangs is dropped; the rest already have the frame
+    and wait on nobody (#1264). Each desk still gets its frames in order: the
+    callers hold the feed lock, and this returns only when every send has ended.
+    """
     state = _state.get_state()
-    dead: list[Any] = []
-    for ws in list(state.hod_ws_clients):
-        try:
-            await ws.send_text(text)
-        except Exception:
-            logger.debug("HOD Momo: a desk's send failed; dropping it", exc_info=True)
-            dead.append(ws)
-    for ws in dead:
-        state.hod_ws_clients.discard(ws)
+    desks = list(state.hod_ws_clients)
+    if not desks:
+        return
+    sent = await asyncio.gather(*(_send_to_desk(ws, text) for ws in desks))
+    for ws, ok in zip(desks, sent, strict=True):
+        if not ok:
+            state.hod_ws_clients.discard(ws)
+
+
+async def _send_to_desk(ws: Any, text: str) -> bool:
+    """Send one frame to one desk within ``HOD_MOMO_DESK_SEND_TIMEOUT_SEC``; False when it did not go.
+
+    A desk that stops reading without closing its socket (a frozen window) never
+    errors, it just never returns. Dropping it from the feed alone would leave it
+    connected and deaf, so its socket is closed: the desk reconnects and gets
+    today's whole list (#1264).
+    """
+    try:
+        await asyncio.wait_for(ws.send_text(text), timeout=HOD_MOMO_DESK_SEND_TIMEOUT_SEC)
+        return True
+    except asyncio.TimeoutError:
+        logger.warning(
+            "HOD Momo: a desk did not take a frame in %.1f s; dropping it and closing its socket so it reconnects",
+            HOD_MOMO_DESK_SEND_TIMEOUT_SEC,
+        )
+        _close_hung_desk(ws)
+        return False
+    except Exception:
+        logger.debug("HOD Momo: a desk's send failed; dropping it", exc_info=True)
+        return False
+
+
+# Closes of hung desks still running. The close is not awaited under the feed
+# lock (a socket that would not take a frame may not take its close either), and
+# the set keeps each task alive until it ends.
+_closing_desks: set[asyncio.Task] = set()
+
+
+def _close_hung_desk(ws: Any) -> None:
+    task = asyncio.create_task(_close_desk(ws))
+    _closing_desks.add(task)
+    task.add_done_callback(_closing_desks.discard)
+
+
+async def _close_desk(ws: Any) -> None:
+    try:
+        await asyncio.wait_for(
+            ws.close(code=HOD_MOMO_DESK_HUNG_CLOSE_CODE), timeout=HOD_MOMO_DESK_SEND_TIMEOUT_SEC,
+        )
+    except asyncio.TimeoutError:
+        logger.warning(
+            "HOD Momo: a hung desk's socket did not close in %.1f s; it stays out of the feed until it reconnects",
+            HOD_MOMO_DESK_SEND_TIMEOUT_SEC,
+        )
+    except Exception:
+        logger.warning("HOD Momo: closing a hung desk's socket failed", exc_info=True)
 
 
 def add_ws_client(ws: Any) -> None:

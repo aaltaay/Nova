@@ -43,7 +43,16 @@ an alert raised before the restatement ahead of it and one raised after it
 behind it, and no alert of the ending session follows the restated list. A
 desk whose send fails is dropped and never stops the others; a check that
 finds the same session sends nothing; a cold start is no rollover and keeps
-the session's saved alerts. The desk (`useHodMomoStream`) reads any `initial`
+the session's saved alerts. A frame goes to every desk at once, and each desk
+has `HOD_MOMO_DESK_SEND_TIMEOUT_SEC` (2 s) to take it (#1264): a desk that
+stopped reading without closing its socket (a frozen window) is dropped, logged
+at warning, and its socket closed by the backend with code 1013
+(`HOD_MOMO_DESK_HUNG_CLOSE_CODE`), never left connected and deaf. The desk
+reconnects on that close as on any other and gets the whole list in its
+`initial` frame. The other desks have the frame at once; the feed's lock, and
+so the next alert, the rollover, Clear and a new desk's connect, waits at most
+that limit, once, for the hung desk. The same limit covers a new desk's first
+`initial` frame. The desk (`useHodMomoStream`) reads any `initial`
 frame as the whole list: rows and count are replaced together, alerts still
 waiting in its batch are dropped, and a snapshot never pings or raises a
 watch-list toast -- only an `alert` frame it has not seen does. The Scanner's

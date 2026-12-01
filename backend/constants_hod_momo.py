@@ -29,6 +29,12 @@ HOD_MOMO_CONSOLIDATION_SEC = 10.0    # batch same-ticker alerts (momentum "N in 
 # window wait for its end. Holding the first 10 s showed PFAI's 2026-10-13 first alert
 # after the $5.94 top it was raised under. The tick bounds that first alert's wait.
 HOD_MOMO_FLUSH_TICK_SEC = 0.25
+# One desk's socket gets this long to take a /ws/hod-momo frame (and, after that,
+# to take its close). A desk that stopped reading without closing held the feed's
+# lock for every desk until its socket errored (#1264). Past it the desk is dropped
+# and its socket closed with this code, so it reconnects and gets the whole list.
+HOD_MOMO_DESK_SEND_TIMEOUT_SEC = 2.0
+HOD_MOMO_DESK_HUNG_CLOSE_CODE = 1013  # RFC 6455 "try again later"
 # The decision journal (hod_momo_decision_journal): a line per change of a symbol's verdict,
 # a file per session day, kept this many days. Bump the version when a line's shape changes.
 HOD_MOMO_DECISION_JOURNAL_KEEP_DAYS = 10
