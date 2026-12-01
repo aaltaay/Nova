@@ -15,7 +15,7 @@ function line(over: Partial<LossLimitLine> = {}): LossLimitLine {
   };
 }
 
-/** An account whose Account line is `over` (ADR 056's one line); `lines` sets the You and Bots lines. */
+/** An account whose Account line is `over` (ADR 056's one line); `lines` sets the You, Claude and brain lines. */
 function account(over: LineOver = {}, lines: Partial<Record<LossLimitLineId, Partial<LossLimitLine>>> = {}): LossLimitAccount {
   const { name, ...rec } = over;
   return {
@@ -23,15 +23,16 @@ function account(over: LineOver = {}, lines: Partial<Record<LossLimitLineId, Par
     lines: {
       account: line(rec),
       you: line({ on: false, ...lines.you }),
-      bots: line({ on: false, ...lines.bots }),
+      claude: line({ on: false, ...lines.claude }),
+      brain: line({ on: false, ...lines.brain }),
     },
   };
 }
 
 function view(accounts: LossLimitView['accounts']): LossLimitView {
   return {
-    schema_version: 2,
-    settings: { limit_usd: 2000, you_usd: 300, bots_usd: 500, warn: true, no_new_buys: true, auto_sell: true,
+    schema_version: 3,
+    settings: { limit_usd: 2000, you_usd: 300, claude_usd: 500, brain_usd: 500, warn: true, no_new_buys: true, auto_sell: true,
       set_at: null, source: 'operator', error: null },
     day: '2026-10-15', until: AT_1012 + 18 * 3600, accounts, error: null,
   };
@@ -136,24 +137,34 @@ describe('the daily loss limit\'s notices (ADR 056)', () => {
     expect(push).toHaveBeenCalledTimes(2);
   });
 
-  it('names the bots\' line in its notice and voice, and says only the bots stopped (ADR 061)', () => {
+  it('names the brain\'s line in its notice and voice, and says only the brain is done (ADR 072)', () => {
     const push = vi.fn();
     const speak = vi.fn();
-    const stop = 'The bots\' daily loss limit reached on Paper at 10:12 ET (the bots\' trades down $510 against their '
-      + '$500 limit): no new bot entries until 04:00 ET Fri Oct 16; your own buys still work.';
-    const v = view({ paper: account({}, { bots: {
+    const stop = 'The brain\'s daily loss limit reached on Paper at 10:12 ET (the brain\'s trades down $510 against its '
+      + '$500 limit): the brain is done for today until 04:00 ET Fri Oct 16; your own buys still work.';
+    const v = view({ paper: account({}, { brain: {
       on: true, tripped_at: AT_1012, tripped_loss: 510, limit_usd: 500, sell: 'done',
       sold: [{ symbol: 'X', side: 'SELL', qty: 100, ok: true, order_id: 261, error: null }],
-      no_new_buys: { line: 'bots', text: stop, until: AT_1012 + 18 * 3600 },
+      no_new_buys: { line: 'brain', text: stop, until: AT_1012 + 18 * 3600 },
     } }) });
     expect(noteLossLimit(v, push, speak, AT_1012 + 2)).toBe(1);
     expect(push.mock.calls[0][0]).toEqual({
       tone: 'bad',
-      title: 'The bots\' loss limit reached',
-      text: ['The bots\' trades on Paper are down $510 against their $500 limit · 10:12 ET', stop,
+      title: 'The brain\'s daily loss limit reached',
+      text: ['The brain\'s trades on Paper are down $510 against its $500 limit · 10:12 ET', stop,
         'Sold 100 X · order 261'].join('\n'),
     });
-    expect(speak).toHaveBeenCalledWith('The bots\' loss limit reached on Paper.');
+    expect(speak).toHaveBeenCalledWith('The brain\'s daily loss limit reached on Paper.');
+  });
+
+  it('names Claude\'s line too', () => {
+    const push = vi.fn();
+    const v = view({ paper: account({}, { claude: { on: true, warned_at: AT_1012, warned_loss: 410, limit_usd: 500 } }) });
+    expect(noteLossLimit(v, push, null, AT_1012 + 2)).toBe(1);
+    expect(push.mock.calls[0][0]).toEqual({
+      tone: 'warn', title: 'Claude\'s loss limit: 80% reached',
+      text: 'Claude\'s trades on Paper are down $410 of its $500 limit.',
+    });
   });
 
   it('warns on your trades\' line with its own limit, and the account line\'s trip does not hide it', () => {

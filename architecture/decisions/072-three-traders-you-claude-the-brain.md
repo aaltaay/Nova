@@ -1,6 +1,6 @@
 # ADR 072 -- Three traders: you, Claude, the brain
 
-**Status:** Accepted (the design; the build follows in the batches below -- batches 2, 3 and 5 built; amendment 1) · **Date:** 2026-11-13
+**Status:** Accepted (the design; the build follows in the batches below -- batches 2, 3, 4 and 5 built; amendment 1) · **Date:** 2026-11-13
 **Replaces:** [[069-your-book-and-the-bots-book]] decisions 1-5 and 9's bots' rows (two books become three; the bots'
 budget and Close on a bots' row go) · [[055-the-live-trader-bot]] (retired) · [[044-one-bots-page]] decisions 1-2 and 5-6
 and its 2026-10-15 amendments (the Bot switch, the family keys, a strategy's On, the squares, the Bots page) ·
@@ -225,7 +225,8 @@ it on level 2 working yet." Build order 5 is built ahead of 4, with three change
 - **Paper first.** The door refuses off Paper (`BRAIN_NOT_PAPER`). Sim needs the replay clock in the day stop and
   flat by; it follows.
 - **The day stop is a code constant until build order 4** (`BRAIN_DAY_STOP_USD`, -$500, as Claude's is), read on the
-  brain's own book. Its limits come from `trader-limits.json`'s defaults until Settings writes them.
+  brain's own book. Its limits come from `trader-limits.json`'s defaults until Settings writes them. (Build order 4
+  is built: both constants are gone, each trader's day stop is its own loss line, and Settings writes the limits.)
 
 Unchanged: the switch is the operator's alone and reads Off every morning at 04:00 ET; the brain never trades Live.
 

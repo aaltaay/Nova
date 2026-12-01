@@ -1051,11 +1051,15 @@ were the bots' hotkeys, sized by sleeves and lists that retired with them.
   is on Live or Sim (ADR 072 Amendment 3): there the brain opens nothing, and its open Paper trade keeps its exits.
   The stop raise is a `replace` with source `cancel_working`, which the door admits only as the brain's own resting
   stop moved up (`execution.md`, "A trader's stop raise").
-- **The day stop and flat by.** Until the loss lines land (ADR 072 build order 4) the brain's day stop is
-  `BRAIN_DAY_STOP_USD` (-$500) on its own book's realised and open P&L today: at it the brain reads Done for today,
-  no new entry until 04:00 ET, its open trade keeps its exits, and On is refused (`TRADER_DAY_STOP`). At its
-  `flat_by` (`trader-limits.json`, 15:55 ET) Nova cancels its working orders and sells its shares (`brain.watcher`,
-  every `BRAIN_TICK_SEC`), unless they were handed to you.
+- **The day stop and flat by.** The brain's day stop is its own loss line (`brain_usd` in Settings > Loss limits,
+  $500 until you set it, empty for no line; `loss-limit.md` "Four lines", `traders/day_stop.py`), on its own book's
+  realised and open P&L today: once the line tripped today, or the book is at or past it right now, the brain reads
+  Done for today, no new entry until 04:00 ET (`BRAIN_DAY_STOP`), its open trade keeps its exits, and On is refused
+  (`TRADER_DAY_STOP`). `today.loss_limit_usd` on `GET /api/brain` is that line as a negative number (-500), or null
+  with no line; `limits` are its column in Settings (`trader-limits.json`, read at every ask; `traders.md` "The
+  limits"). The codes and the keys of `GET /api/brain` are as they were; only the words of `why_not` for the day
+  stop changed. At its `flat_by` (15:55 ET until you change it) Nova cancels its working orders and sells its
+  shares (`brain.watcher`, every `BRAIN_TICK_SEC`), unless they were handed to you.
 - **The morning wake.** The same watcher turns the brain's switch On once each trading day from 04:00 ET, unless
   you set it that day (`traders.md` "The switches", ADR 072 Amendment 2). The brain's program never flips it.
 - **A brain that stops answering sells nothing.** Its stop and target keep resting, flat by still closes it, and
@@ -1064,5 +1068,4 @@ were the bots' hotkeys, sized by sleeves and lists that retired with them.
   `close`, `refused`, `flat_by`, `silent`, `switch_on`, `switch_off`, `handed`, `paused`, `resumed`: `{at, kind,
   symbol, text}`.
 
-**Left for a later batch:** the brain's door on Sim, its own loss line (`loss-limit.md`, "Four lines"), and the
-setups feed above.
+**Left for a later batch:** the brain's door on Sim, and the setups feed above.

@@ -984,7 +984,8 @@ sits on the order path and never places, stages, cancels or delays an order.
   whose `effect` is `closes`). Before the verb: "Bot" when a bot sent it (`bot_id`, or an `order_origin`
   of `bot`, `auto_entry`, `approve`, `bot_api` or `nova_exit`). Before the sentence:
   "Loss limit." for the daily loss limit's Auto sell (`order_origin` `loss_limit`, ADR 056; never "Bot sold"),
-  "Your loss limit." / "Bots' loss limit." for a side line's (`loss_limit_you` / `loss_limit_bots`, ADR 063),
+  "Your loss limit." / "Claude's loss limit." / "The brain's loss limit." for a trader's own line's (`loss_limit_you` /
+  `loss_limit_claude` / `loss_limit_brain`, ADR 072; an old `loss_limit_bots` row still says "Bots' loss limit."),
   "Flatten." for the ticket's Flatten and KILL (`order_origin` `ticket_flatten`, `emergency_kill`, and
   the retired `bot_trip` / `all_stop` on older rows), "Stop hit." for a stop that closes (a `STP` order type or `leg_role` `stop`, not a buy
   stop that opens), "Target hit." for a `target` / `target2` leg. ", partial." while the order still

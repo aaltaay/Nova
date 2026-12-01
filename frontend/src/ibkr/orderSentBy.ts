@@ -44,14 +44,30 @@ const BY_ORIGIN: Record<string, SentBy> = {
     tone: 'breaker',
     tip:
       "Your trades' loss limit's Auto sell: the trades you opened today reached your line, so Nova sold your " +
-      "shares opened today, at market. The bots' shares were left alone. You set it in Settings > Loss limits.",
+      "shares opened today, at market. Claude's and the brain's were left alone. You set it in Settings > Loss limits.",
   },
+  // Retired with the bots (ADR 072): an old row keeps its label.
   loss_limit_bots: {
     label: 'Loss limit · Bots',
     tone: 'breaker',
     tip:
-      "The bots' loss limit's Auto sell: the trades the bots opened today reached their line, so Nova sold the " +
-      "bots' shares opened today, at market. Your shares were left alone. You set it in Settings > Loss limits.",
+      "The bots' loss limit's Auto sell, a line retired with the bots: the trades the bots opened that day reached " +
+      "their line, so Nova sold the bots' shares, at market. Claude and the brain each have their own line now.",
+  },
+  // ADR 072: each AI trader's own line sells only that trader's shares opened today, on Paper.
+  loss_limit_claude: {
+    label: 'Loss limit · Claude',
+    tone: 'breaker',
+    tip:
+      "Claude's daily loss limit's Auto sell: the trades Claude opened today reached its line, so Nova sold " +
+      "Claude's shares opened today, at market. Yours were left alone. You set it in Settings > Loss limits.",
+  },
+  loss_limit_brain: {
+    label: 'Loss limit · The brain',
+    tone: 'breaker',
+    tip:
+      "The brain's daily loss limit's Auto sell: the trades the brain opened today reached its line, so Nova sold " +
+      "the brain's shares opened today, at market. Yours were left alone. You set it in Settings > Loss limits.",
   },
   // Rows from before ADR 056 keep the names of the two loss rules it replaced.
   bot_trip: {

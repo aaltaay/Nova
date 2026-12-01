@@ -119,17 +119,31 @@ describe('fillVoice', () => {
     ]);
   });
 
-  it('names the loss line that sold: yours or the bots\' (ADR 061)', () => {
+  it('names the loss line that sold: yours, Claude\'s or the brain\'s (ADR 072)', () => {
     const state = seeded();
     expect(readFills(state, snap([], [
-      order({ order_id: 1, symbol: 'WETO', side: 'SELL', qty: 100, order_type: 'MKT', order_origin: 'loss_limit_bots',
+      order({ order_id: 1, symbol: 'WETO', side: 'SELL', qty: 100, order_type: 'MKT', order_origin: 'loss_limit_claude',
         order_source: 'flatten', filled_qty: 100 }),
       order({ order_id: 2, symbol: 'GME', side: 'SELL', qty: 20, order_type: 'MKT', order_origin: 'loss_limit_you',
         order_source: 'flatten', filled_qty: 20 }),
+      order({ order_id: 3, symbol: 'AMC', side: 'SELL', qty: 50, order_type: 'MKT', order_origin: 'loss_limit_brain',
+        order_source: 'flatten', filled_qty: 50 }),
+      // An old row of the retired Bots line still reads.
+      order({ order_id: 4, symbol: 'X', side: 'SELL', qty: 10, order_type: 'MKT', order_origin: 'loss_limit_bots',
+        order_source: 'flatten', filled_qty: 10 }),
     ]))).toEqual([
-      'Bots\' loss limit. Sold 100 shares of W E T O.',
+      'Claude\'s loss limit. Sold 100 shares of W E T O.',
       'Your loss limit. Sold 20 shares of G M E.',
+      'And 2 more fills.',
     ]);
+  });
+
+  it('says the brain\'s loss line as the brain\'s', () => {
+    const state = seeded();
+    expect(readFills(state, snap([], [
+      order({ order_id: 3, symbol: 'AMC', side: 'SELL', qty: 50, order_type: 'MKT', order_origin: 'loss_limit_brain',
+        order_source: 'flatten', filled_qty: 50 }),
+    ]))).toEqual(['The brain\'s loss limit. Sold 50 shares of A M C.']);
   });
 
   it('reads the retired loss rules\' old rows as flattens, never as the bot', () => {

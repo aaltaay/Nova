@@ -14,6 +14,7 @@ import {
   type OrderSizeLimitSettings,
   type OrderSizeLimitVenue,
 } from './orderSizeLimitApi';
+import { publishOrderSizeLimit } from './orderSizeLimitStore';
 import {
   ORDER_SIZE_LIMIT_BUSY_READING,
   ORDER_SIZE_LIMIT_BUSY_SAVING,
@@ -85,6 +86,7 @@ export function OrderSizeLimitSection() {
         if (!live) return;
         setSettings(view.settings);
         setDrafts(draftsOf(view.settings));
+        publishOrderSizeLimit(view.settings);
       })
       .catch((e: unknown) => live && setError(`${ORDER_SIZE_LIMIT_READ_FAILED}: ${e instanceof Error ? e.message : e}`));
     return () => {
@@ -98,6 +100,7 @@ export function OrderSizeLimitSection() {
       const view = await saveOrderSizeLimit(patch);
       setSettings(view.settings);
       setDrafts(draftsOf(view.settings));
+      publishOrderSizeLimit(view.settings);
       setError(null);
     } catch (e) {
       setError(`${ORDER_SIZE_LIMIT_SAVE_FAILED}: ${e instanceof Error ? e.message : e}`);

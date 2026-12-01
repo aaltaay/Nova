@@ -30,8 +30,8 @@ const NOW = Date.now() / 1000;
 
 function tripped(): LossLimitView {
   return {
-    schema_version: 2,
-    settings: { limit_usd: 2000, you_usd: null, bots_usd: null, warn: true, no_new_buys: true, auto_sell: false,
+    schema_version: 3,
+    settings: { limit_usd: 2000, you_usd: null, claude_usd: 500, brain_usd: 500, warn: true, no_new_buys: true, auto_sell: false,
       set_at: null, source: 'operator', error: null },
     day: '2026-10-15', until: NOW + 3600, error: null,
     accounts: {

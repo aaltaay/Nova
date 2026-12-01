@@ -1,7 +1,7 @@
 /**
  * The daily loss limit's notices (ADR 056, ADR 061), pure: from one `GET /api/loss-limit` answer, the warnings
  * (80% of a line, with Warn me) and the trips (the line) this window has not announced yet, in words and as voice
- * lines, each naming its line -- the account's, your trades' or the bots'. They replace the bot trip's and the
+ * lines, each naming its line -- the account's, your trades', Claude's or the brain's. They replace the bot trip's and the
  * all-stop's notices.
  *
  * Each warning and each trip is announced once per window, while it is younger than
@@ -16,7 +16,6 @@ import type {
   LossLimitAccount,
   LossLimitClose,
   LossLimitLineId,
-  LossLimitSettings,
   LossLimitView,
 } from './lossLimitApi';
 import {
@@ -92,9 +91,9 @@ function etClock(epochSec: number): string {
   return `${t} ET`;
 }
 
-const LINE_ORDER: LossLimitLineId[] = ['account', 'you', 'bots'];
-const SETTING_KEY: Record<LossLimitLineId, keyof LossLimitSettings> = {
-  account: 'limit_usd', you: 'you_usd', bots: 'bots_usd',
+const LINE_ORDER: LossLimitLineId[] = ['account', 'you', 'claude', 'brain'];
+const SETTING_KEY: Record<LossLimitLineId, 'limit_usd' | 'you_usd' | 'claude_usd' | 'brain_usd'> = {
+  account: 'limit_usd', you: 'you_usd', claude: 'claude_usd', brain: 'brain_usd',
 };
 
 function eventsOf(view: LossLimitView): LossLimitEvent[] {

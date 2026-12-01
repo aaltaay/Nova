@@ -58,12 +58,12 @@ the backend packages.
 | `issue_report/` | feature | File an issue from the desk: the form (Bug / Feature, optional title and description, the desk details and a scrubbed diagnostics dump), opened from the What's new card and Help > File an Issue…; the backend files it on GitHub. |
 | `leaderboard/` | feature | The Scanner board replayed at the Sim playhead: per-minute leaderboard fetch, a rebuilt day's Gappers by the second, coverage, lanes, recorder toast. |
 | `lib/` | shared | The shadcn `cn()` class-merge helper only. |
-| `loss_limit/` | feature | The daily loss limit (ADR 056): Settings > Loss limits, its API, and the desk's warning and trip notices. |
+| `loss_limit/` | feature | The daily loss limit (ADR 056, ADR 072): Settings > Loss limits -- the account's line and one column per trader (You, Claude, The brain) with each one's loss line and limits --, the two APIs it saves to (`/api/loss-limit`, `/api/traders/{trader}/limits`), and the desk's warning and trip notices. |
 | `market_board/` | feature | Owns the Market page (ADR 053): the day's market health at a glance -- day read, futures and macro, sectors and industries, NYSE breadth, the small-cap climate and the top stocks by sector. Read-only. |
 | `market_view/` | shared | How fresh the market on screen is (ADR 045): each symbol's Level 2 frames, beats and drawn book, its quote version, the lock while the view lags, and the view every order carries. |
 | `modules/` | feature | Trader modules the registry mounts: Level 2, time & sales, charts, news, quote header, fundamentals, data sources, watchlist strip. |
 | `nova_news/` | feature | The Nova News page: headline desk with masthead, lead story, columns and story filtering. |
-| `order_size_limit/` | feature | Your order size limit (ADR 064): Max shares and Max risk at stop for your own Paper and Sim orders, in Settings > Loss limits under the daily loss limit, and its API. |
+| `order_size_limit/` | feature | Your order size limit (ADR 064): Max shares and Max risk at stop for your own Paper and Sim orders, in Settings > Loss limits under the daily loss limit, its API, and the setting as last read, which the You column of the traders' limits shows. |
 | `orders_today/` | feature | The Orders (Today) view: Working / Filled / Canceled / Partial segments in the Stock View footer dock. |
 | `pages/` | app | Page composition: Dashboard, Account, Records (its pieces in `pages/records/`), Stock View and sample pages, plus the nav-rail page host. |
 | `pc_health/` | feature | The PC's own warnings on the desk (operator ask, 2026-10-15): the low-memory strip under the header in Nova's trading session, naming the process holding the most -- name, PID, size and how long it has run. It only warns. |

@@ -1,6 +1,6 @@
 /**
  * The daily loss limit's notices and voice lines (ADR 056, ADR 061): what the desk says at 80% of a line and at
- * the line, in every window, naming which line it is -- the account's, your trades' or the bots'. Plain and
+ * the line, in every window, naming which line it is -- the account's, your trades', Claude's or the brain's. Plain and
  * short -- the operator reads them mid-trade.
  */
 import type { LossLimitLineId } from './lossLimitApi';
@@ -28,19 +28,26 @@ const LINE: Record<LossLimitLineId, {
     whose: 'your',
     spoken: "Your trades' loss limit",
   },
-  bots: {
-    warnTitle: "The bots' loss limit: 80% reached",
-    tripTitle: "The bots' loss limit reached",
-    who: (account) => `The bots' trades on ${account} are`,
-    whose: 'their',
-    spoken: "The bots' loss limit",
+  claude: {
+    warnTitle: "Claude's loss limit: 80% reached",
+    tripTitle: "Claude's daily loss limit reached",
+    who: (account) => `Claude's trades on ${account} are`,
+    whose: 'its',
+    spoken: "Claude's daily loss limit",
+  },
+  brain: {
+    warnTitle: "The brain's loss limit: 80% reached",
+    tripTitle: "The brain's daily loss limit reached",
+    who: (account) => `The brain's trades on ${account} are`,
+    whose: 'its',
+    spoken: "The brain's daily loss limit",
   },
 };
 
 export const lossLimitWarnTitle = (line: LossLimitLineId): string => LINE[line].warnTitle;
 export const lossLimitTripTitle = (line: LossLimitLineId): string => LINE[line].tripTitle;
 
-/** "Paper is down $1,620 of your $2,000 daily loss limit."; "The bots' trades on Paper are down $420 of their $500 limit." */
+/** "Paper is down $1,620 of your $2,000 daily loss limit."; "Claude's trades on Paper are down $420 of its $500 limit." */
 export const lossLimitWarnBody = (line: LossLimitLineId, account: string, loss: string, limit: string): string =>
   line === 'account'
     ? `${account} is down ${loss} of your ${limit} daily loss limit.`
@@ -68,6 +75,6 @@ export const lossLimitWarnSpoken = (line: LossLimitLineId, account: string, loss
     ? `Loss limit warning. ${account} is down ${loss} dollars of ${limit}.`
     : `Loss limit warning. ${LINE[line].who(account)} down ${loss} dollars of ${limit}.`;
 
-/** "Daily loss limit reached on Paper." / "The bots' loss limit reached on Paper." */
+/** "Daily loss limit reached on Paper." / "Claude's daily loss limit reached on Paper." */
 export const lossLimitTripSpoken = (line: LossLimitLineId, account: string): string =>
   `${LINE[line].spoken} reached on ${account}.`;

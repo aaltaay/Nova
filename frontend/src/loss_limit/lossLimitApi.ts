@@ -1,26 +1,32 @@
-/** `GET` / `PUT /api/loss-limit` (ADR 056, ADR 061; `architecture/schema/loss-limit.md`). */
+/** `GET` / `PUT /api/loss-limit` (ADR 056, ADR 072; `architecture/schema/loss-limit.md`, "Four lines"). */
 import { API_BASE_URL } from '../constants';
 import { novaFetch } from '../api/novaFetch';
 import { LOSS_LIMIT_API_PATH } from './lossLimitWords';
 
 export type LossLimitAccountId = 'live' | 'paper' | 'sim';
-/** ADR 061: the Account line counts every trade opened today; You and Bots each count one side's. */
-export type LossLimitLineId = 'account' | 'you' | 'bots';
-export type LossLimitSide = 'you' | 'bots';
+/** ADR 072: the Account line counts every trade opened today; You, Claude and the brain each count their own. */
+export type LossLimitLineId = 'account' | 'you' | 'claude' | 'brain';
+export type LossLimitSide = 'you' | 'claude' | 'brain';
+/** A side line's dollars in the setting. */
+export type LossLimitSideKey = 'you_usd' | 'claude_usd' | 'brain_usd';
 
 export interface LossLimitSettings {
-  /** The Account line: every trade opened today, yours and the bots'. */
+  /** The Account line: every trade opened today, whoever opened it. */
   limit_usd: number;
   /** Your trades' line; null: no line of your own. */
   you_usd: number | null;
-  /** The bots' trades' line; null: no line for the bots. */
-  bots_usd: number | null;
+  /** Claude's line, its day stop; null: no line. */
+  claude_usd: number | null;
+  /** The brain's line, its day stop; null: no line. */
+  brain_usd: number | null;
   warn: boolean;
   no_new_buys: boolean;
   auto_sell: boolean;
   set_at: number | null;
   source: 'operator' | 'default';
   error: string | null;
+  /** What reading an older saved file dropped (the retired Bots line), until the next save. */
+  notes?: string[];
 }
 
 export interface LossLimitClose {
@@ -64,7 +70,7 @@ export interface LossLimitAccount {
   loss: number | null;
   unknown: string | null;
   lines: Partial<Record<LossLimitLineId, LossLimitLine>>;
-  /** Whose new buys are stopped now: the Account line's trip stops both sides. */
+  /** Whose new buys are stopped now: the Account line's trip stops everyone. */
   no_new_buys?: Partial<Record<LossLimitSide, LossLimitStop | null>>;
 }
 
@@ -78,7 +84,7 @@ export interface LossLimitView {
 }
 
 export type LossLimitPatch = Partial<
-  Pick<LossLimitSettings, 'limit_usd' | 'you_usd' | 'bots_usd' | 'warn' | 'no_new_buys' | 'auto_sell'>
+  Pick<LossLimitSettings, 'limit_usd' | LossLimitSideKey | 'warn' | 'no_new_buys' | 'auto_sell'>
 >;
 
 async function request(init: RequestInit = {}): Promise<LossLimitView> {

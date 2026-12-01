@@ -34,12 +34,21 @@ describe('orderSentBy (operator report 2026-10-01: "I don\'t remember selling it
     expect(by.tip).toMatch(/Settings > Loss limits/);
   });
 
-  it('names which loss line sold: yours or the bots\' (ADR 061)', () => {
+  it('names which loss line sold: yours, Claude\'s or the brain\'s (ADR 072)', () => {
     expect(orderSentBy({ order_source: 'flatten', order_origin: 'loss_limit_you' })).toMatchObject({
       label: 'Loss limit · You', tone: 'breaker' });
+    const claude = orderSentBy({ order_source: 'flatten', order_origin: 'loss_limit_claude' });
+    expect(claude).toMatchObject({ label: 'Loss limit · Claude', tone: 'breaker' });
+    expect(claude.tip).toMatch(/Yours were left alone/);
+    const brain = orderSentBy({ order_source: 'flatten', order_origin: 'loss_limit_brain' });
+    expect(brain).toMatchObject({ label: 'Loss limit · The brain', tone: 'breaker' });
+    expect(brain.tip).toMatch(/the brain's shares opened today/);
+  });
+
+  it('still reads an old row of the retired Bots line', () => {
     const bots = orderSentBy({ order_source: 'flatten', order_origin: 'loss_limit_bots' });
     expect(bots).toMatchObject({ label: 'Loss limit · Bots', tone: 'breaker' });
-    expect(bots.tip).toMatch(/Your shares were left alone/);
+    expect(bots.tip).toMatch(/retired with the bots/);
   });
 
   it('tells your own orders from Nova\'s', () => {

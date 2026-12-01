@@ -9,10 +9,9 @@ commit as the code (Invariants #1 and #5).
 **Built batch by batch** (ADR 072 "Build order"). Batch 3 ("Books, rules and the switches") is built: the owners, a
 trader's stock, the rules at the door, the handover, each AI trader's budget, the switches, `GET /api/traders` and
 `PUT /api/traders/{trader}/switch` (`recording-and-replay.md` "Three traders' books" is the wire it changed). The brain's door, its lane and its header pill are built too (`bot.md` "The brain's door", ADR 072 build
-order 5, on Paper). Still to come (build order 4): `PUT /api/traders/{trader}/limits` and Settings' column per trader
-(`trader-limits.json` is read now, with its defaults), and each AI trader's own loss line (`loss-limit.md` "Four
-lines"; until then Claude's, the brain's and Earlier bots' fills count on the Bots line, and the brain's day stop is
-`BRAIN_DAY_STOP_USD`).
+order 5, on Paper). Batch 4 ("Limits and loss lines in Settings") is built: `PUT /api/traders/{trader}/limits`,
+Settings' column per trader, each AI trader's own loss line as its day stop (`loss-limit.md` "Four lines"), and
+Claude's seat reading its limits from `trader-limits.json` instead of code.
 
 **The owners.** `owner` is one of `you`, `claude`, `brain` or `earlier_bots`, on Paper and Sim; on Live every row is
 `you`. `bot` is set only on `earlier_bots` rows and names the retired holder: `bot` (the strategy bot), `auto_entry`,
@@ -112,10 +111,15 @@ the stream; the venue change still happens. The phone's venue menu names the ent
 atomically: `{schema_version: 1, traders: {claude: {max_shares, risk_usd, budget_usd, flat_by}, brain: {...}},
 set_at}`. `max_shares` whole shares 1 to 10,000; `risk_usd` whole dollars 1 to 10,000 (the most between entry and
 stop); `budget_usd` whole dollars 100 to 1,000,000; `flat_by` `"HH:MM"` ET from 09:30 to 15:55. Defaults (no file,
-or a trader missing from it): 1,000, 150, 25,000, `"15:55"` -- Claude's code values before ADR 072
-(`AGENT_MAX_SHARES`, `AGENT_MAX_RISK_USD`, `AGENT_CLOSE_ET`). An unknown version or unreadable file reads the
-defaults with `error`; the next save writes a fresh file. A trader's daily loss limit is its loss line
-(`loss-limit.md`, "Four lines"), not in this file.
+a trader missing from it, or one value missing or out of its rule): 1,000, 150, 25,000, `"15:55"` -- Claude's
+code values before ADR 072. An unknown version or unreadable file reads the
+defaults with `error`; the next save writes a fresh file. A save (`limits.update`, one at a time under a lock)
+changes one trader's values and writes the other trader's row back as it read, so a file holding only the brain's
+row keeps it through a save of Claude's. Both traders read the file on every ask: the brain's door
+(`bot.md`) and Claude's seat (`agent-trader.md`: `max_shares` and `risk_usd` at its order, `budget_usd` at the
+books' door, `flat_by` for its entries and its day close). A trader's daily loss limit is its loss line
+(`loss-limit.md`, "Four lines"), not in this file; `today.loss_limit_usd` on the wire is that line as a negative
+number (-500), or null with no line.
 
 **On the wire** (`backend/traders/routes.py`, loopback only; writes need the desk's API key):
 
@@ -133,18 +137,28 @@ defaults with `error`; the next save writes a fresh file. A trader's daily loss 
   shows. While `paused` is set, `text` says where the trader trades and why it waits ("Brain · Paper only · paused while you're on Live", or
   "Brain · In XLAB +$42.00 on Paper · paused while you're on Live" with a trade open; the operator, 2026-11-18:
   "desk on Live" alone did not say the brain is pointed at Paper), the pill is amber, and `paused.text` is its hover
-  tip. Claude's seat writes the same words on `GET /api/agent/trader`; `today.loss_limit_usd` is each trader's own day stop in code until the loss lines land.
+  tip. Claude's seat writes the same words on `GET /api/agent/trader`. `done_for_today` is true once the trader's loss line tripped today or its day is at or past the line now (`traders/day_stop.py`), on any venue the desk shows.
 - `PUT /api/traders/{trader}/switch {on: boolean}` -> the `GET` shape, or the refusal above. `404 TRADER_UNKNOWN`
   for another name.
 - `PUT /api/traders/{trader}/limits {max_shares?, risk_usd?, budget_usd?, flat_by?}` -> the `GET` shape. `400
-  TRADER_LIMITS_INVALID` with the rule in words for a value out of its rule or an unknown key; `503` when the file
-  cannot be written.
+  TRADER_LIMITS_INVALID` (`{reason, error}`, the rule in words: "Max shares is between 1 and 10,000", "Flat by is
+  an ET time from 09:30 to 15:55") for a value out of its rule, an unknown key, an empty body or a body that is not
+  JSON -- the file is then unchanged; `503 TRADER_LIMITS_UNSAVED` when the file cannot be written; `404
+  TRADER_UNKNOWN` for another name; `409 TRADER_OPERATOR_ONLY` for a request carrying `X-Agent-Seat` or
+  `X-Nova-Brain-Session` (only you set a trader's limits); `REMOTE_VIEW_ONLY` from the phone. A change applies to
+  the trader's next order; Claude's flat-by time is read at most 2 seconds late by its watcher.
 
 **On the desk** (mockup `F:\Nova\design\brain-switches\v1`): the header carries Claude's pill and the brain's twin,
 each with its switch; the words open the trader's panel (lane, position, today against the day stop, limits with a
-link to Settings, and for the brain what it is reading now). Settings > Loss limits has one column per trader:
-daily loss limit, max shares, risk a trade, budget, flat by; your column shows the You loss line and your own order
-size limit (`execution.md`, ADR 064) with budget and flat by not applying. Every split reads All / You / Claude /
+link to Settings, and for the brain what it is reading now). Settings > Loss limits has one column per trader
+(`frontend/src/loss_limit/TraderLimitsTable.tsx`), under the account's own daily loss limit:
+daily loss limit, max shares, risk a trade, budget, flat by. Each box saves at once, on Enter or when it is left: a
+daily loss limit to `PUT /api/loss-limit` (`you_usd` / `claude_usd` / `brain_usd`; empty is no line), Claude's and
+the brain's other four to `PUT /api/traders/{trader}/limits`; a refusal is shown in Nova's words and the box reads
+its saved value again. Your column: your daily loss limit is set there; Max shares and Risk a trade show your own
+order size limit on Paper and Sim (`execution.md`, ADR 064: one number when both venues hold the same, "Paper 100 ·
+Sim 200" when they differ, "no limit" when neither is set) and are set in the Order size limit box below; Budget
+reads "the account" and Flat by "yours", neither a box. Every split reads All / You / Claude /
 The brain / Earlier bots, the Account page's Calendar included, and the phone's too (the operator, 2026-11-13: "update
 the calendar with you, Brain, and Claude. Including the phone version"): the phone's Account screen has its own
 All / You / Bots list (`phone/screens/AccountScreen.tsx`), so batch 3 changes it with the desk's switch -- its pills,

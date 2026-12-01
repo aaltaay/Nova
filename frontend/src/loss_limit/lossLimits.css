@@ -1,9 +1,141 @@
-/* Settings > Loss limits (ADR 056): the v4 mockup -- two words a row, the rule in a hover tip. */
+/* Settings > Loss limits (ADR 056): the v4 mockup -- two words a row, the rule in a hover tip -- and, since
+   ADR 072, one column per trader under the account's line (mockup brain-switches v1, section 4). */
 .loss-limits {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-width: 460px;
+  max-width: 620px;
+}
+
+/* One column per trader: You, Claude, The brain. Each box is the sheet's own input look with its unit inside it
+   ("$500", "15:55 ET"); a dashed box is a row that is not that trader's to set here. */
+.trader-limits {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.trader-limits thead th {
+  padding: 0 10px 8px 0;
+  text-align: left;
+  font-weight: 500;
+}
+
+/* The label column is the account row's own (150px and its 10px gap), so every box starts on one line. */
+.trader-limits thead th:first-child,
+.trader-limits tbody th {
+  width: 150px;
+}
+
+.trader-limits tbody th {
+  padding: 6px 10px 6px 0;
+  border-top: 1px solid var(--nova-border, rgba(255, 255, 255, 0.07));
+  color: var(--nova-text-muted, var(--text-muted, #98989d));
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.trader-limits td {
+  padding: 6px 10px 6px 0;
+  border-top: 1px solid var(--nova-border, rgba(255, 255, 255, 0.07));
+}
+
+.trader-limits__who {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--nova-text, var(--text-primary, #f5f5f7));
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.trader-limits__mark {
+  display: inline-grid;
+  flex: 0 0 18px;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  color: #fff;
+}
+
+.trader-limits__field {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  box-sizing: border-box;
+  min-width: 104px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--nova-border-strong, rgba(255, 255, 255, 0.12));
+  border-radius: 6px;
+  background: var(--nova-raised, #2c2c2e);
+  color: var(--nova-text, var(--text-primary, #f5f5f7));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 24px;
+  white-space: nowrap;
+  transition: border-color 0.12s;
+}
+
+.trader-limits__field:focus-within {
+  border-color: var(--nova-accent, var(--accent-color, #0a84ff));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--nova-accent, var(--accent-color, #0a84ff)) 25%, transparent);
+}
+
+/* The box is the wrapper, so the input inside it drops the sheet's own box. */
+.settings-overlay-content .trader-limits__field input:not([type='checkbox']),
+.trader-limits__field input {
+  flex: 1;
+  width: 64px;
+  min-width: 0;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+
+.settings-overlay-content .trader-limits__field input:not([type='checkbox']):focus,
+.settings-overlay-content .trader-limits__field input:not([type='checkbox']):disabled {
+  border: 0;
+  box-shadow: none;
+}
+
+.trader-limits__field.is-time input {
+  flex: 0 0 auto;
+  width: 44px;
+}
+
+.trader-limits__unit {
+  color: var(--nova-text-muted, var(--text-muted, #98989d));
+}
+
+.trader-limits__field.is-time .trader-limits__unit {
+  margin-left: 4px;
+}
+
+.trader-limits__field.is-shown {
+  cursor: default;
+}
+
+.trader-limits__field.is-na {
+  border-style: dashed;
+  background: transparent;
+  color: var(--nova-text-muted, var(--text-muted, #98989d));
+  font-family: inherit;
+  cursor: default;
+}
+
+.loss-limit-said {
+  margin: 0;
+  line-height: 1.45;
 }
 
 .loss-limit-row {
@@ -75,6 +207,9 @@
   font-size: 12.5px;
   font-weight: 400;
   line-height: 1.5;
+  /* A tip under a table's row label must wrap: the label's own nowrap would run it off the sheet in one line. */
+  white-space: normal;
+  text-align: left;
   transition: opacity 0.12s;
   pointer-events: none;
 }

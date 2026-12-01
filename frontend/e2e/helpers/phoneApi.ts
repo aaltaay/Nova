@@ -456,7 +456,7 @@ export async function mockPhoneApi(page: Page, opts: PhoneApiOptions = {}): Prom
       case '/api/ibkr/orders/closed': return json([]);
       case '/api/loss-limit': return json({
         schema_version: 1, day: '2026-11-11', until: t + 3600, error: null,
-        settings: { limit_usd: 300, you_usd: null, bots_usd: null, warn: true, no_new_buys: true, auto_sell: false, set_at: null, source: 'operator', error: null },
+        settings: { limit_usd: 300, you_usd: null, claude_usd: 500, brain_usd: 500, warn: true, no_new_buys: true, auto_sell: false, set_at: null, source: 'operator', error: null },
         accounts: { [venue]: { name: venue, counted_at: t, pnl: 412.6, loss: 0, unknown: null, lines: { account: { on: true, pnl: 412.6, loss: 0, warned_at: null, warned_loss: null, tripped_at: null, tripped_loss: null, limit_usd: null, sold: null, sell_error: null, no_new_buys: null } } } },
       });
       case '/api/hot-list': return json({

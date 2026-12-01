@@ -190,7 +190,7 @@ describe('no screen scrolls', () => {
 describe('the loss limit of the venue on screen', () => {
   const view = (over: Partial<LossLimitView> = {}): LossLimitView => ({
     schema_version: 1,
-    settings: { limit_usd: 300, you_usd: null, bots_usd: null, warn: true, no_new_buys: true, auto_sell: false, set_at: null, source: 'operator', error: null },
+    settings: { limit_usd: 300, you_usd: null, claude_usd: 500, brain_usd: 500, warn: true, no_new_buys: true, auto_sell: false, set_at: null, source: 'operator', error: null },
     day: '2026-11-11',
     until: 0,
     accounts: {

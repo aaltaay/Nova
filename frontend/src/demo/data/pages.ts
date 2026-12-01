@@ -91,7 +91,7 @@ const caps = (venue: string) => ({
   api_kinds: [], allowlist: [],
 });
 
-/** The daily loss limit's defaults (ADR 056, ADR 061): $2,000, no You or Bots line, Warn me and No new buys on, Auto sell off. */
+/** The daily loss limit's defaults (ADR 056, ADR 072): $2,000, no You line, $500 each for Claude and the brain, Warn me and No new buys on, Auto sell off. */
 const LOSS_LIMIT_USD = 2000;
 
 /** `GET /api/loss-limit` on the sample morning: the defaults, and neither account near the limit. */
@@ -102,13 +102,14 @@ export function lossLimitView(nowS: number) {
   });
   const account = (name: string, pnl: number) => ({
     name, counted_at: nowS - 1, pnl, loss: Math.max(0, -pnl), unknown: null, stocks: [], held_before: [],
-    costs_unknown: 0, lines: { account: line(true, pnl), you: line(false, pnl), bots: line(false, 0) },
-    no_new_buys: { you: null, bots: null },
+    costs_unknown: 0,
+    lines: { account: line(true, pnl), you: line(false, pnl), claude: line(true, 0), brain: line(true, 0) },
+    no_new_buys: { you: null, claude: null, brain: null },
   });
   return {
-    schema_version: 2,
-    settings: { limit_usd: LOSS_LIMIT_USD, you_usd: null, bots_usd: null, warn: true, no_new_buys: true,
-      auto_sell: false, set_at: null, source: 'default', error: null },
+    schema_version: 3,
+    settings: { limit_usd: LOSS_LIMIT_USD, you_usd: null, claude_usd: 500, brain_usd: 500, warn: true,
+      no_new_buys: true, auto_sell: false, set_at: null, source: 'default', error: null, notes: [] },
     day: DAY, until: nowS + 3600 * 12, error: null,
     accounts: { paper: account('Paper', 450.35), sim: account('Sim', 0) },
     rules: { min_usd: 10, max_usd: 1_000_000, warn_fraction: 0.8, confirm_sec: 10 },

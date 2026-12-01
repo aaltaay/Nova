@@ -57,9 +57,14 @@ on the 10-second, 1- and 5-minute charts, the violet frame on its Level 2, the l
 the sample desk.
 
 **Claude's limits** (checked before the door, `agent_trader.rules`): long only; every entry a bracket with its stop
-and one or two targets; whole shares, at most 1,000; at most $150 between entry and stop; no daily trade count
+and one or two targets; whole shares, at most its Max shares; at most its Risk a trade between entry and stop (both
+from its column in Settings > Loss limits, `trader-limits.json`, read at every order: 1,000 and $150 until you change
+them; `traders.md` "The limits"); no entry at or past its Flat by time (refused in words: "It is past Claude's
+flat-by time (15:55 ET): no new trade today"); no daily trade count
 (operator, 2026-10-27: "u have infinite trades so we LEARN!"; `AGENT_MAX_ENTRIES_A_DAY` is `None`, and an int there caps filled entries, working
-entries and armed breaks again); Claude's lane's own daily max loss -- no new entry once its day is at -$500 or worse, fees included (the desk's shared loss lines do not refuse Claude's buys on Paper: `loss_limit.gate.buy_refusal(origin="claude")`);
+entries and armed breaks again); its day stop is Claude's own loss line (`claude_usd`, $500 until you set it, empty
+for no line; `loss-limit.md` "Four lines", `traders/day_stop.py`) -- no new entry once that line tripped today or its
+day is at or past it, fees included -- and the Account line's trip refuses Claude's buys too (`LOSS_LIMIT_NO_NEW_BUYS`);
 entries 07:00-15:30 ET on weekdays; only on the seat's stock with Claude's Level 2 line live; never where Paper holds
 shares or working orders that are not Claude's; never while the view lock holds (`market_view.gate.desk_lock`).
 
@@ -68,7 +73,7 @@ shares or working orders that are not Claude's; never while the view lock holds 
 "cancel_working"` and the new `stop_price` alone; `execution.md`, "A trader's stop raise"), all three
 `target_venue: "paper"`, so they go whatever the desk shows (ADR 072 Amendment 3). `execution.venue_door` refuses
 any other `claude` send while the desk is not on Paper and anything of Claude's named to Live. Practice rows carry `order_origin: "claude"`; Claude's position is its own fills, never more than Paper holds in the stock: Nova's own closes (the loss limit's Auto sell, KILL, a margin call) sell Claude's shares under their own origin, and Claude's P&L counts those shares at the price those closes got.
-Claude's fills still count in the Paper account's loss-limit totals and on the Bots line's figures (`loss_limit.accounts.by_of`, `LOSS_LIMIT_BOT_CLOSE_ORIGINS`), but no shared line refuses Claude's buys on Paper.
+Claude's fills count on the Paper account's Account line and on Claude's own line (`loss_limit.accounts.by_of`); with Auto sell, Claude's line sells only Claude's shares opened today (origin `loss_limit_claude`).
 
 **Events** (`kind`): `on`, `off`, `watch`, `line`, `line_wait`, `armed`, `buy_set`, `break_set`, `break_wait`, `break_end`, `refused`, `stop`, `cancel`, `close`, `fill` ("Claude bought 510 SMPL at 4.40", each fill said once), `resumed` (read back after a restart), `taken_over`, `reflex_set`, `reflex_fired` (also the guard's closes), `reflex_end`, `switch_off`, `handed`, `day_close` and `close` (also each journaled trade: "trade on SMPL closed +$8.00: manual (Claude closed it at market)"), `line_taken` ("took KTTA's auto-record line for SMPL", not toasted), `tab_line` ("took your hidden SMPL tab's line · watching RUNR"), `tab_line_back` ("You took SMPL's line back from Claude · RUNR stop and sell still rest", said as written); the desk toasts and speaks them.
 
@@ -139,13 +144,15 @@ switch Off.
   file's `yielded` / `yielded_at` are gone (a file that still has them reads as before, the two ignored).
 - Retired: `POST /yield`, `POST /give-back` and `POST /stop-claude` (Take Claude's line, Give it back and Stop
   Claude): the switch replaces them. Claude's fills are Claude's book (`recording-and-replay.md`, "Three traders'
-  books"); until its own loss line lands they count on the Bots line (`loss-limit.md`).
-- Still to come (ADR 072 build order 4): Claude's limits read from `trader-limits.json` instead of `AGENT_MAX_SHARES`,
-  `AGENT_MAX_RISK_USD` and `AGENT_CLOSE_ET`, and its day stop from Claude's loss line instead of `AGENT_DAY_STOP_USD`
-  (the switch's `TRADER_DAY_STOP` reads that day stop now).
+  books") and count on Claude's own loss line (`loss-limit.md`, "Four lines").
+- Built in batch 4 (ADR 072 build order 4): Claude's limits are read from `trader-limits.json`; the code constants
+  `AGENT_MAX_SHARES`, `AGENT_MAX_RISK_USD`, `AGENT_CLOSE_ET` and `AGENT_DAY_STOP_USD` are gone. The status keeps its
+  shape: `limits: {max_shares, max_risk_usd}` now say the saved values, and `today.day_stop` is Claude's line as a
+  negative number (-500), or null with no line.
 
 **Closes Nova makes.** A lease not renewed for 600 s or `DELETE /seat`: Claude's orders
-cancelled, its shares sold, the seat off, its lines released. 15:55 ET on a weekday: Claude's shares sold and orders
+cancelled, its shares sold, the seat off, its lines released. Claude's Flat by time on a weekday (15:55 ET until you
+change it in Settings; the watcher reads it at most 2 s late): Claude's shares sold and orders
 cancelled, seat on or off; 16:00 ET the seat turns off.
 
 **Halts** (`agent_trader.halts`, decision 17). The halt is the scanner's (`ibkr.halt_status.halted_now`; `null`, not

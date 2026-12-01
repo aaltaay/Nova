@@ -38,7 +38,9 @@ const FLATTEN_ORIGINS = new Set(['ticket_flatten', 'emergency_kill', 'all_stop',
 const LOSS_LIMIT_LEADS = new Map<string, string>([
   ['loss_limit', 'Loss limit.'],
   ['loss_limit_you', 'Your loss limit.'],
-  ['loss_limit_bots', "Bots' loss limit."],
+  ['loss_limit_bots', "Bots' loss limit."],   // retired with the bots (ADR 072): an old row still reads
+  ['loss_limit_claude', "Claude's loss limit."],
+  ['loss_limit_brain', "The brain's loss limit."],
 ]);
 const BOT_ORIGINS = new Set(['bot', 'auto_entry', 'approve', 'bot_api', 'nova_exit']);
 const TARGET_ROLES = new Set(['target', 'target2']);
