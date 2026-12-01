@@ -1135,7 +1135,16 @@ fits is `likely.kind` (`tests/test_move_reason_explain.py` runs every combinatio
 on `not_read`. The `news_pending` rung's `why` is the news check's value when it fits ("Halted for news (T1)"),
 else "No news halt open (T1 / T12)" (rules v6; it read "Not halted for news", which an operator took for an
 LULD pause: those never happen before 09:30, but news halts do -- 16 started 04:00-09:30 ET from Sep 14 to
-Oct 13, against 9 in regular hours).
+Oct 13, against 9 in regular hours). "No news halt open" is said only when the absence was verified -- the
+verdict's `news_pending` is `false` (`architecture/schema/catalysts.md`, "The news halt is two facts"). When it
+is an explicit `null`, or there is no verdict at all, the rung is `fits: null` (rules v8, #897) and its `why`
+gives the reason and the halt list's age: "News halt unknown: Nasdaq's halt list has not been read yet", "...
+did not answer (last read 7 min ago)" or "(never read)", "... is out of date (last read 12 min ago)", "the halt
+record could not be read", "not checked yet" (no verdict); when the last read listed a T1 / T12 halt for the
+symbol it adds "; that read listed a T1 halt" -- last known, never current. A verdict without the field
+predates it and reads as before. While the news halt is unknown and the news itself was read, a cause further
+down the order is `confidence: "possible"` and its label ends " -- news halt unknown"; company news somebody
+read stays `likely`.
 
 **The Catalyst column** (operator ask 2026-10-12, ADR 028 amendment (3)): `GET /api/why?symbols=A,B,...&board=...`
 answers `{schema_version: 1, rules_version, board, replay, generated_at, reads: {SYMBOL: <the read above> | null},

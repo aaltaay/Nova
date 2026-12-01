@@ -44,13 +44,14 @@ _CATALYST_KEYS = ("verdict", "category", "strength", "title", "source", "publish
 
 
 def news_pillar(catalyst: dict[str, Any] | None) -> bool | None:
-    """True for a classified catalyst; None when unknown -- nothing read, news pending behind a halt, or
-    only an unclassified company headline (right about half the time on the labelled samples); else False."""
+    """True for a classified catalyst; None when unknown -- nothing read, news pending behind a halt, a news
+    halt nobody could verify (``news_pending`` an explicit None, #897), or only an unclassified company
+    headline (right about half the time on the labelled samples); else False."""
     if catalyst is None:
         return None
     if catalyst.get("verdict") == CATALYST_VERDICT_CATALYST:
         return None if catalyst.get("category") == CATALYST_UNCLASSIFIED else True
-    return None if catalyst.get("news_pending") else False
+    return False if catalyst.get("news_pending", False) is False else None
 
 
 def prior_close(symbol: str) -> float | None:

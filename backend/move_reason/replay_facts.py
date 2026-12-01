@@ -30,6 +30,7 @@ from datetime import date, datetime, timezone
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
+from constants_catalysts import CATALYST_HALT_SOURCE_ERROR
 from constants_leaderboard import (
     LEADERBOARD_BOARD_GAINERS,
     LEADERBOARD_GAP_FEED_DOWN,
@@ -336,7 +337,9 @@ def _news(sym: str, at: float, row: dict[str, Any] | None) -> tuple[dict[str, An
     if v is None:
         return None, f"No news source Nova recorded read {sym}'s news from the prior close to {when}"
     v.update(_try("the halt log", lambda: _news_halt(sym, window_start(at), at))
-             or {"news_pending": False, "halt_code": None})
+             # A halt log that cannot be read leaves the news halt unknown, never "no halt" (#897).
+             or {"news_pending": None, "halt_code": None,
+                 "halt_source": {"status": CATALYST_HALT_SOURCE_ERROR, "age_sec": None}})
     return compact(v), f"Items published by {when}, from Nova's recorded catalyst feed (Alpaca and Finnhub are not recorded)"
 
 

@@ -29,8 +29,12 @@ export interface CatalystVerdict {
   sources_answered?: string[];
   /** Items read in the window. */
   n_items?: number;
-  /** A Nasdaq T1 / T12 halt inside the window with no resumption yet: the news is coming. */
-  news_pending?: boolean;
+  /**
+   * A Nasdaq T1 / T12 halt inside the window with no resumption yet: the news is coming. `null` is unknown --
+   * Nasdaq's halt list was not answering -- and is never read as "no halt" (#897); a verdict without the field
+   * predates it and reads `false`. `halt_code` beside a `null` is the last read's, not a fresh fact.
+   */
+  news_pending?: boolean | null;
   halt_code?: string | null;
   /**
    * The prior session's own release (rules v8): the best catalyst or dilution item the live catalyst feed

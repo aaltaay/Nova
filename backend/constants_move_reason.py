@@ -6,7 +6,7 @@ to cover with at least a tenth of the float short -- and a borrow fee of 50% a y
 """
 from __future__ import annotations
 
-MOVE_RULES_VERSION = "move-rules-v7-2026-10-26"  # v7: a fund says so, its own name quoted (ADR 028 amendment 4)
+MOVE_RULES_VERSION = "move-rules-v8-2026-12-01"  # v8: an unverified news halt is unknown, never "no halt" (#897)
 # v6 (2026-10-13): "Halts today" names a halt carried over from the prior
 # exchange day (``halts.carried``); the news-halt rung reads "No news halt open (T1 / T12)"
 # v5 (2026-10-12): the ladder (``likely.steps``); a board's row is read at its own price (``GET /api/why?board=``)

@@ -426,3 +426,10 @@ CATALYST_ISSUANCE_LOOKBACK_DAYS = 30
 CATALYST_ISSUANCE_REFRESH_SEC = 60.0
 # Nasdaq halt codes that mean the company's news is still to come (ADR 024 "news pending").
 CATALYST_NEWS_PENDING_CODES = ("T1", "T12")
+# The verdict's ``halt_source.status`` (#897): Nasdaq's halt list as ``ibkr/nasdaq_halt_feed`` reports it
+# (``ok`` | ``empty`` | ``pending`` | ``down``), plus ``stale`` -- the last read succeeded but has aged past
+# the feed's own freshness rule -- and ``error`` -- the list could not be read at all. Only the answering
+# statuses verify that a symbol is not halted for news.
+CATALYST_HALT_SOURCE_ANSWERING = ("ok", "empty")
+CATALYST_HALT_SOURCE_STALE = "stale"
+CATALYST_HALT_SOURCE_ERROR = "error"
