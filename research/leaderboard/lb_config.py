@@ -19,13 +19,20 @@ from cat_config import checkouts  # noqa: E402  (this checkout, then the main on
 
 
 def archive_db(repo: Path = REPO_ROOT) -> Path:
-    """Nova's ``archive.db`` (#1068): ``NOVA_ARCHIVE_DB``, else the main checkout's -- the desk's -- then, from a
-    linked worktree, the worktree's own; the first on disk, else the main checkout's. The main checkout's comes
-    first because a backend started in a worktree leaves an empty archive there."""
+    """Nova's ``archive.db`` (#1068): ``NOVA_ARCHIVE_DB``, else the one in ``NOVA_CACHE_DIR`` (the desk's cache
+    folder, alone when set), else the main checkout's -- the desk's -- then, from a linked worktree, the
+    worktree's own, then ``F:\\Nova\\cache`` (where ``tools/data_root.py`` moves the cache); the first on disk,
+    else the main checkout's. The main checkout's comes first because a backend started in a worktree leaves an
+    empty archive there. The same folders, in the same order, as ``research/market_reads/roots.py`` (#1265)."""
+    from constants_archive_news import ARCHIVE_DB_FILENAME
+    from constants_data_root import DATA_CACHE_TARGET_WIN
     explicit = os.environ.get("NOVA_ARCHIVE_DB")
     if explicit:
         return Path(explicit)
-    candidates = [root / "backend" / ".cache" / "archive.db" for root in reversed(checkouts(repo))]
+    if os.environ.get("NOVA_CACHE_DIR"):
+        return Path(os.environ["NOVA_CACHE_DIR"]) / ARCHIVE_DB_FILENAME
+    folders = [root / "backend" / ".cache" for root in reversed(checkouts(repo))] + [Path(DATA_CACHE_TARGET_WIN)]
+    candidates = [folder / ARCHIVE_DB_FILENAME for folder in folders]
     return next((path for path in candidates if path.is_file()), candidates[0])
 
 

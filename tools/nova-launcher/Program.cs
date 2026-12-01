@@ -15,7 +15,7 @@ internal static class Program
                 MessageBox.Show(
                     "Could not find scripts\\Start-NovaDaily.ps1.\n\n" +
                     "Put a one-line Nova.repo file next to Nova.exe with the repo path, e.g.\n" +
-                    @"C:\Users\aalta\github\Nova",
+                    @"C:\github\Nova",
                     "Nova",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);

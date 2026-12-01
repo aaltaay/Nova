@@ -16,6 +16,20 @@ REF_DIR = STORE_DIR / "reference"
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
 PLOTS_DIR = Path(__file__).resolve().parent / "plots"
 TZ_ET = "America/New_York"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def repo_relative(paths: list[str], repo: Path = REPO_ROOT) -> list[str]:
+    """Paths as written into a tracked results file: from the repo root, forward slashes, so the file never
+    carries the folder a run happened in (#1265). A path outside the repo keeps only its file name."""
+    out = []
+    for raw in paths:
+        path = Path(raw).resolve()
+        try:
+            out.append(path.relative_to(repo.resolve()).as_posix())
+        except ValueError:
+            out.append(path.name)
+    return out
 
 SESSION_WINDOWS: dict[str, dict[str, str]] = {
     "morning_combined": {"start": "06:00", "end": "11:00", "entry_cutoff": "10:55", "warmup_session": "extended"},

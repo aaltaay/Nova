@@ -1,6 +1,8 @@
 #Requires -Version 5.1
 $ErrorActionPreference = 'Stop'
-$repo = if ($env:NOVA_REPO) { $env:NOVA_REPO } else { 'C:\Users\aalta\github\Nova' }
+# The checkout this script sits in, unless NOVA_REPO names another: run it from the desk's own
+# checkout, because the task it registers starts that checkout's watchdog.
+$repo = if ($env:NOVA_REPO) { $env:NOVA_REPO } else { Split-Path -Parent $PSScriptRoot }
 $watch = Join-Path $repo 'scripts\Watch-NovaLocalhost.ps1'
 $taskName = 'NovaLocalhostWatchdog'
 $ps = (Get-Command powershell.exe).Source

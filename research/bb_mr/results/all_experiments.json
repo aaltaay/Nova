@@ -11795,9 +11795,9 @@
     }
   },
   "generated_plots": [
-    "C:\\Users\\aalta\\github\\Nova-wt-bb-mr\\research\\bb_mr\\plots\\bb_mr_baselines_equity_vs_balance.png",
-    "C:\\Users\\aalta\\github\\Nova-wt-bb-mr\\research\\bb_mr\\plots\\bb_mr_grid96_distribution.png",
-    "C:\\Users\\aalta\\github\\Nova-wt-bb-mr\\research\\bb_mr\\plots\\bb_mr_sessions_and_additions.png",
-    "C:\\Users\\aalta\\github\\Nova-wt-bb-mr\\research\\bb_mr\\plots\\bb_mr_walkforward_and_stress.png"
+    "research/bb_mr/plots/bb_mr_baselines_equity_vs_balance.png",
+    "research/bb_mr/plots/bb_mr_grid96_distribution.png",
+    "research/bb_mr/plots/bb_mr_sessions_and_additions.png",
+    "research/bb_mr/plots/bb_mr_walkforward_and_stress.png"
   ]
 }
