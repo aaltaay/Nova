@@ -30,15 +30,14 @@ SEAT_IN = "in_trade"              # holds shares
 SEAT_DONE = "done"                # the day's loss stop is reached (or a trade count, when one is set)
 SEAT_IDLE = "idle"                # on, no stock chosen yet
 
-# Claude's own limits (the operator's yes, 2026-10-26). Checked before the door; the door's gates still apply.
-AGENT_MAX_SHARES = 1000
-AGENT_MAX_RISK_USD = 150.0
+# Claude's own limits, checked before the door (the door's gates still apply). Its max shares, risk a trade, budget
+# and flat by are its column in Settings (ADR 072 decision 7: ``trader-limits.json``, ``traders.limits``; 1,000
+# shares, $150, $25,000 and 15:55 ET until you change them), and its day stop is its own loss line
+# (``traders.day_stop``; $500 until you change it). What stays here is not a setting.
 # No daily trade count (operator, 2026-10-27: "u have infinite trades so we LEARN!"). An int caps it again.
 AGENT_MAX_ENTRIES_A_DAY: int | None = None
-AGENT_DAY_STOP_USD = -500.0         # Claude's lane: its own daily max loss (operator, 2026-10-26)
 AGENT_ENTRY_START_ET = (7, 0)
 AGENT_ENTRY_END_ET = (15, 30)
-AGENT_CLOSE_ET = (15, 55)          # Nova sells Claude's shares (the day cover's time, ADR 048)
 AGENT_OFF_ET = (16, 0)             # the seat turns off
 AGENT_BREAK_DEFAULT_MIN = 30.0     # a break that has not triggered expires
 AGENT_BREAK_MAX_MIN = 240.0

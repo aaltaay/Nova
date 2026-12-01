@@ -97,15 +97,15 @@ def assert_can_fire(row: dict[str, Any] | None = None) -> dict[str, Any]:
 
 
 def loss_limit(venue: str | None) -> dict[str, Any] | None:
-    """The daily loss limit's No new buys for a bot entry on ``venue`` -- the Account line or the Bots line
-    (ADR 056, ADR 061) -- or None while entries are open.
+    """The daily loss limit's No new buys for an entry through this door on ``venue`` -- the Account line, which
+    holds everyone (ADR 056, ADR 072: the Bots line retired with the bots) -- or None while entries are open.
 
     One that cannot be read counts as holding (logged): an unknown is never read as open."""
     try:
-        from constants_loss_limit import LOSS_LIMIT_LINE_BOTS
-        from loss_limit.gate import stopped
+        from constants_loss_limit import LOSS_LIMIT_LINE_ACCOUNT
+        from loss_limit.gate import line_stop
 
-        return stopped(venue, actor=LOSS_LIMIT_LINE_BOTS)
+        return None if venue is None else line_stop(venue, LOSS_LIMIT_LINE_ACCOUNT)
     except Exception as exc:
         logger.warning("bot: the daily loss limit could not be read -- entries count as stopped", exc_info=True)
         return {"text": f"the daily loss limit could not be read ({type(exc).__name__}): no new bot entry",

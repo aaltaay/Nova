@@ -24,7 +24,9 @@ Origin = Literal[
     "all_stop",
     "loss_limit",
     "loss_limit_you",
-    "loss_limit_bots",
+    "loss_limit_bots",     # retired with the Bots line (ADR 072): rows keep the label, nothing sends it
+    "loss_limit_claude",   # ADR 072: Claude's loss line's Auto sell -- Claude's shares opened today, Paper only
+    "loss_limit_brain",    # ADR 072: the brain's loss line's Auto sell -- the brain's shares opened today, Paper only
     "bot",
     "auto_entry",
     "approve",

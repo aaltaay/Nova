@@ -30,10 +30,11 @@ from execution.models import ExecutionCommand
 TARGET_REFUSED = "TARGET_VENUE_REFUSED"
 VENUE_CHANGED = "VENUE_CHANGED"
 # ADR 048: the closes Nova makes on a venue whatever the desk shows; ADR 055: the Live Trader bot's, on Paper;
-# ADR 056 / 061: the daily loss limit's Auto sell, any line's, on the account that reached it.
+# ADR 056 / 063 / 072: the daily loss limit's Auto sell, any line's, on the account that reached it.
 NOVA_CLOSE_ORIGINS = ("day_cover", "margin_call", "live_trader", "loss_limit", "loss_limit_you", "loss_limit_bots",
-                      "claude", "brain")
-_LIVE_LOSS_LIMIT = ("loss_limit", "loss_limit_you")   # the Bots line never sells on Live: a bot never trades it
+                      "loss_limit_claude", "loss_limit_brain", "claude", "brain")
+_LIVE_LOSS_LIMIT = ("loss_limit", "loss_limit_you")   # a trader's line never sells on Live: neither trades there
+_TRADER_LOSS_LINES = {"loss_limit_claude": "Claude", "loss_limit_brain": "the brain"}
 
 
 def current() -> str:
@@ -108,6 +109,9 @@ def _live_close_refusal(cmd: ExecutionCommand) -> str | None:
         return f"{who} only: its orders never go to Live; nothing was sent"
     if cmd.origin == "loss_limit_bots":
         return "the bots' loss line sells only the bots' shares, and a bot never trades Live; nothing was sent"
+    if cmd.origin in _TRADER_LOSS_LINES:
+        who = _TRADER_LOSS_LINES[str(cmd.origin)]
+        return f"{who}'s loss line sells only {who}'s shares, and {who} never trades Live; nothing was sent"
     if cmd.origin not in ("day_cover", *_LIVE_LOSS_LIMIT):
         return "a margin call never goes to Live -- IBKR liquidates Live itself; nothing was sent"
     if ibkr_connected() and (why := live_session_refusal()):

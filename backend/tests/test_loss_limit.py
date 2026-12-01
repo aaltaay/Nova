@@ -56,14 +56,14 @@ def test_an_open_position_without_a_mark_is_unknown_and_an_unknown_commission_st
 
 # -- the setting ----------------------------------------------------------------------------------------
 def test_defaults_then_a_saved_change_and_the_rules():
-    assert settings.current() == {"limit_usd": 2000, "you_usd": None, "bots_usd": None, "warn": True,
-                                  "no_new_buys": True, "auto_sell": False, "set_at": None, "source": "default",
-                                  "error": None}
+    assert settings.current() == {"limit_usd": 2000, "you_usd": None, "claude_usd": 500, "brain_usd": 500,
+                                  "warn": True, "no_new_buys": True, "auto_sell": False, "set_at": None,
+                                  "source": "default", "error": None, "notes": []}
     before, after = settings.update({"limit_usd": 405, "auto_sell": True}, now=NOW)
     assert before["limit_usd"] == 2000 and after["limit_usd"] == 405 and after["auto_sell"] is True
     doc = json.loads(settings.path().read_text(encoding="utf-8"))
-    assert doc == {"schema_version": 2, "limit_usd": 405, "you_usd": None, "bots_usd": None, "warn": True,
-                   "no_new_buys": True, "auto_sell": True, "set_at": NOW}
+    assert doc == {"schema_version": 3, "limit_usd": 405, "you_usd": None, "claude_usd": 500, "brain_usd": 500,
+                   "warn": True, "no_new_buys": True, "auto_sell": True, "set_at": NOW}
     for bad in ({"limit_usd": 9}, {"limit_usd": 10.5}, {"limit_usd": "x"}, {"limit_usd": 1_000_001},
                 {"warn": "yes"}, {"breakers": 1}, {}):
         with pytest.raises(settings.Invalid):
@@ -224,7 +224,8 @@ def test_a_setting_change_clears_todays_trip_so_buys_open_again():
     settings.update({"limit_usd": 405})
     for t in (0, 10):
         _run("paper", -451.03, NOW + t)
-    assert gate.buys_stopped("paper", NOW + 10, actor="you") and gate.buys_stopped("paper", NOW + 10, actor="bots")
+    assert gate.buys_stopped("paper", NOW + 10, actor="you") and gate.buys_stopped("paper", NOW + 10, actor="claude")
+    assert gate.buys_stopped("paper", NOW + 10, actor="brain")              # the Account line holds everyone
     assert not gate.buys_stopped("live", NOW + 10, actor="you")             # each account its own
     settings.update({"limit_usd": 1000})
     state.clear()
@@ -235,7 +236,8 @@ def test_the_refusal_covers_opens_only():
     settings.update({"limit_usd": 405})
     state.write("paper", {"tripped_at": NOW, "tripped_loss": 451.03, "limit_usd": 405})
     assert gate.buy_refusal("BUY", "manual", "paper")["code"] == "LOSS_LIMIT_NO_NEW_BUYS"
-    assert gate.buy_refusal("BUY", "bot", "paper") is not None
+    assert gate.buy_refusal("BUY", "bot", "paper", origin="claude") is not None      # Claude's entry too (ADR 072)
+    assert gate.buy_refusal("BUY", "bot", "paper", origin="brain") is not None
     assert gate.buy_refusal("SELL", "manual", "paper", short_entry=True) is not None
     assert gate.buy_refusal("SELL", "manual", "paper") is None              # selling what is held
     assert gate.buy_refusal("BUY", "manual", "paper", covers=True) is None  # covering a short

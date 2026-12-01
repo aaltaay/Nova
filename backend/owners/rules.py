@@ -18,6 +18,11 @@ words, or None. A ledger without books and Nova's own closes (no holder) are nev
 
 A stock an AI trader holds while its switch is Off reads as handed even without a mark (``traders.handed``): Off
 always hands what it held, so that is only the moment between the two.
+
+**A trader's own loss line** (``own_line``, origin ``loss_limit_claude`` / ``loss_limit_brain``, ADR 072 decision
+8): its Auto sell closes that trader's shares opened today whoever is managing them, so a position the trader
+handed to you is still its to sell -- the trade stays on its record and its line (decision 6). It only ever
+closes; everything else about the order is judged as the trader's own.
 """
 from __future__ import annotations
 
@@ -36,6 +41,7 @@ from constants_owners import (
     OWNERS_OTHER_SIDE_CODE,
     OWNERS_TRADER_ON_CODE,
     OWNERS_TRADERS_STOCK_CODE,
+    TRADER_LOSS_ORIGINS,
 )
 from owners.whose import book_of, holder_of, name_of
 
@@ -182,14 +188,17 @@ def _stock_refusal(me: str, holder: str, sym: str, owner: str | None, giver: str
 
 def refusal(ledger: Any, *, symbol: str, side: str, qty: float, short_entry: bool, holder: str | None,
             price: float | None = None, budget_usd: float | None = None, used_usd: float = 0.0,
-            at_fill: bool = False) -> tuple[str, str] | None:
-    """``(reason, code)`` when the books refuse this order; None to let it through."""
+            at_fill: bool = False, own_line: bool = False) -> tuple[str, str] | None:
+    """``(reason, code)`` when the books refuse this order; None to let it through. ``own_line``: the order is
+    the trader's own loss line's Auto sell, which also closes shares that trader handed to you."""
     owners = getattr(ledger, "owners", None)
     if owners is None or holder is None:
         return None
     sym, side_u, size = symbol.strip().upper(), side.strip().upper(), float(qty)
     me = book_of(holder)
     giver = handed_from(ledger, sym)
+    if own_line and giver == me:
+        giver = None  # its line sells its own shares, handed or not
     own = _closable(holder, owners, sym, giver)
     direction = -1 if short_entry else _direction(side_u, False, own)
     if holder != HOLDER_BOTS_BOOK:
@@ -264,14 +273,16 @@ def for_order(ledger: Any, *, symbol: str, side: str, qty: float, short_entry: b
     ai = trader in AI_TRADERS
     return refusal(ledger, symbol=symbol, side=side, qty=qty, short_entry=short_entry, holder=holder, price=price,
                    budget_usd=limits.budget_usd(trader) if ai else None,
-                   used_usd=budget.used_usd(ledger, trader) if ai else 0.0)
+                   used_usd=budget.used_usd(ledger, trader) if ai else 0.0,
+                   own_line=origin in TRADER_LOSS_ORIGINS)
 
 
 def at_fill(ledger: Any, row: dict[str, Any], price: float | None = None) -> tuple[str, str] | None:
     """``refusal`` for a working order about to fill at ``price``: who holds what may have changed since it was
     placed, and an AI trader's entry still has to fit its budget at the price it fills."""
     reason = refusal(ledger, symbol=str(row["symbol"]), side=str(row["side"]), qty=float(row["qty"]),
-                     short_entry=bool(row.get("short_entry")), holder=holder_of(row), at_fill=True)
+                     short_entry=bool(row.get("short_entry")), holder=holder_of(row), at_fill=True,
+                     own_line=row.get("order_origin") in TRADER_LOSS_ORIGINS)
     if reason is None and price is not None:
         reason = budget_refusal(ledger, row, float(price))
     return None if reason is None else (reason[0] + " This order was cancelled at its fill.", reason[1])

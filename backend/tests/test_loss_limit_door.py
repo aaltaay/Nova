@@ -1,7 +1,7 @@
-"""The daily loss limit's No new buys at the execution door (ADR 056): yours and the bots' alike.
+"""The daily loss limit's No new buys at the execution door (ADR 056): yours, Claude's and the brain's alike.
 
-ADR 072: no bot but Claude sends now. A retired bot's buy is refused at the door (``BOTS_RETIRED``) before any
-loss line is read; the Bots line is kept for the brain, and Claude's Paper lane has its own max loss (ADR 068)."""
+ADR 072: no bot sends now. A retired bot's buy is refused at the door (``BOTS_RETIRED``) before any loss line is
+read; Claude and the brain each have their own line, and the Account line holds them too."""
 from __future__ import annotations
 
 import asyncio
@@ -109,22 +109,22 @@ def test_the_door_reads_its_own_venues_limit(monkeypatch):
         reset_venue()
 
 
-def test_the_bots_line_holds_a_bot_source_and_lets_yours_through(monkeypatch):
-    """ADR 061: the side comes from the order's own source; the Bots line holds only source ``bot``. A retired
-    bot's buy never reaches it (ADR 072): the door refuses it first."""
+def test_a_traders_line_holds_only_that_trader_and_lets_yours_through(monkeypatch):
+    """ADR 072: whose an order is comes from its own origin; Claude's line holds only ``origin: "claude"``. A
+    retired bot's buy never reaches a line: the door refuses it first."""
     called = _paper_desk(monkeypatch)
-    from loss_limit import settings, state
+    from loss_limit import state
     from loss_limit.gate import buy_refusal
     from sim.mode import venue
 
-    settings.update({"bots_usd": 500})
-    state.write(venue(), {"tripped_at": time.time(), "tripped_loss": 510.0, "limit_usd": 500}, line="bots")
-    held = buy_refusal("BUY", "bot", venue())
+    state.write(venue(), {"tripped_at": time.time(), "tripped_loss": 510.0, "limit_usd": 500}, line="claude")
+    held = buy_refusal("BUY", "bot", venue(), origin="claude")
     assert held["code"] == "LOSS_LIMIT_NO_NEW_BUYS"
-    assert "The bots' daily loss limit reached" in held["text"] and "$510" in held["text"]
+    assert "Claude's daily loss limit reached" in held["text"] and "$510" in held["text"]
     assert buy_refusal("BUY", "manual", venue()) is None
-    bot = asyncio.run(exec_svc.execute(_cmd("bot", "ll-bots-line-bot"), wait_ack=False))
+    assert buy_refusal("BUY", "bot", venue(), origin="brain") is None
+    bot = asyncio.run(exec_svc.execute(_cmd("bot", "ll-claude-line-bot"), wait_ack=False))
     assert bot.ok is False and bot.reason_code == "BOTS_RETIRED"
-    manual = asyncio.run(exec_svc.execute(_cmd("manual", "ll-bots-line-manual"), wait_ack=False))
+    manual = asyncio.run(exec_svc.execute(_cmd("manual", "ll-claude-line-manual"), wait_ack=False))
     assert manual.reason_code != "LOSS_LIMIT_NO_NEW_BUYS"
     assert called == [1]

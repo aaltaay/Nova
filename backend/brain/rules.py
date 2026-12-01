@@ -1,8 +1,9 @@
 """The brain's own limits on an entry, checked before the execution door (ADR 072 decisions 7, 8, 10).
 
-The door's gates still apply after these (the padlock, Freeze, the owners' rules and budget, the shared loss lines,
-buying power). This module adds what is the brain's alone and says every refusal in words. ``shape_refusal`` and
-``day_refusal`` are pure; ``entry_refusal`` reads the switch, the venue, the clock, the lane, Paper and the view lock.
+The door's gates still apply after these (the padlock, Freeze, the owners' rules and budget, the loss lines,
+buying power). This module adds what is the brain's alone and says every refusal in words. ``shape_refusal`` is
+pure; ``day_refusal`` reads the brain's own loss line, which is its day stop; ``entry_refusal`` reads the switch,
+the venue, the clock, the lane, Paper and the view lock.
 """
 from __future__ import annotations
 
@@ -11,7 +12,6 @@ from typing import Any
 
 from brain.constants_brain import (
     BRAIN_DAY_STOP,
-    BRAIN_DAY_STOP_USD,
     BRAIN_HALTED,
     BRAIN_IN_TRADE,
     BRAIN_NO_LINE,
@@ -53,11 +53,12 @@ def shape_refusal(order: dict[str, Any], limits: dict[str, Any]) -> str | None:
     return None
 
 
-def day_refusal(pnl: float) -> str | None:
-    """The brain's day stop (a code constant until its loss line lands, ADR 072 build order 4)."""
-    if pnl <= BRAIN_DAY_STOP_USD:
-        return f"The brain is done for today: ${pnl:,.2f} reached its ${BRAIN_DAY_STOP_USD:,.0f} day stop"
-    return None
+def day_refusal(pnl: float | None) -> str | None:
+    """The brain's day stop: its own loss line (``traders.day_stop``, ADR 072 decision 8) -- tripped today, or its
+    day at or past the line right now."""
+    from traders import day_stop
+
+    return day_stop.refusal(BRAIN_ORIGIN, pnl)
 
 
 def past_flat_by(limits: dict[str, Any]) -> str | None:
@@ -91,6 +92,8 @@ def standing_refusal() -> tuple[str, str] | None:
             return BRAIN_DAY_STOP, why
     except book.ReadError:
         logger.warning("BRAIN: Paper could not be read for the day stop", exc_info=True)
+        if why := day_refusal(None):          # a line that already tripped still says so
+            return BRAIN_DAY_STOP, why
         return BRAIN_STALE, BRAIN_UNREAD_TEXT
     return None
 

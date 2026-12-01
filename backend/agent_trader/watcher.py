@@ -2,8 +2,9 @@
 ``app_runtime_tasks``.
 
 Each pass, in order:
-1. **15:55 ET** -- Claude's shares are sold and its orders cancelled on Paper, seat on or off (the day cover's
-   time); **16:00 ET** the seat turns off.
+1. **Flat by** -- at Claude's flat-by time (its column in Settings, ``traders.limits``; 15:55 ET, the day cover's
+   time, until you change it) its shares are sold and its orders cancelled on Paper, seat on or off; **16:00 ET**
+   the seat turns off.
 2. **A lapsed lease** -- no check-in for ``AGENT_LEASE_SEC``: the same close, then the seat off and its line freed.
 3. **The line** -- while the seat reserves one and names a stock, Claude's lane goes there (ADR 071 decision 5:
    kept for the seat, no one else's line is ever taken); a seat given up or off empties the lane.
@@ -28,8 +29,8 @@ from typing import Any
 
 from agent_trader import clock, eye, guard_pass, journal
 from agent_trader.constants_agent_trader import (
-    AGENT_CLOSE_ET,
     AGENT_OFF_ET,
+    AGENT_ORIGIN,
     AGENT_TICK_SEC,
     AGENT_WAKE_MIN_SEC,
 )
@@ -42,12 +43,14 @@ _closed_day: str | None = None
 _primed: set[str] = set()              # bid_pulled reflexes that have seen the size they guard
 _waited: dict[str, float] = {}         # break id -> when "buyers do not lead" was last said
 _seen_fills: set[int] | None = None    # Claude's fills already said (None until the first pass reads them)
+_FLAT_BY_READ_SEC = 2.0
+_flat_by_read: tuple[float, str] | None = None   # (when read, "HH:MM"): Claude's flat-by time, as last read
 _pass_lock = asyncio.Lock()
 
 
 def reset_for_tests() -> None:
-    global _line_why, _closed_day, _seen_fills
-    _line_why, _closed_day, _seen_fills = None, None, None
+    global _line_why, _closed_day, _seen_fills, _flat_by_read
+    _line_why, _closed_day, _seen_fills, _flat_by_read = None, None, None, None
     _cursor.clear()
     _primed.clear()
     _waited.clear()
@@ -76,7 +79,24 @@ async def end_seat(reason: str, now: float | None = None) -> list[str]:
     return problems
 
 
-async def _day_close(t: float) -> None:
+def _flat_by() -> tuple[tuple[int, int], str]:
+    """Claude's flat-by time (its column in Settings, ``traders.limits``; 15:55 ET until you change it) as
+    ``((hour, minute), "HH:MM")``. Read from the file at most every ``_FLAT_BY_READ_SEC``: a pass runs on every
+    print of a watched stock, and a new time in Settings is in force within that long."""
+    global _flat_by_read
+    import time
+
+    from traders import limits
+
+    now = time.monotonic()
+    if _flat_by_read is None or now - _flat_by_read[0] >= _FLAT_BY_READ_SEC:
+        _flat_by_read = (now, str(limits.of(AGENT_ORIGIN)["flat_by"]))
+    flat_by = _flat_by_read[1]
+    hour, minute = flat_by.split(":")
+    return (int(hour), int(minute)), flat_by
+
+
+async def _day_close(t: float, flat_by: str) -> None:
     global _closed_day
     from agent_trader import ledger, orders, seat
     from market import session_key_for_ts
@@ -87,12 +107,12 @@ async def _day_close(t: float) -> None:
     try:
         busy = bool(ledger.working() or ledger.positions())
     except ledger.ReadError as exc:
-        logger.warning("AGENT 15:55: Paper could not be read (%s); trying again", exc)
+        logger.warning("AGENT %s: Paper could not be read (%s); trying again", flat_by, exc)
         return
     if busy:
-        journal.note_exits_held("day_close", "15:55 ET: Nova sells Claude's shares (the day cover's time)")
-        problems = await orders.stand_down("15:55 ET")
-        seat.event("day_close", "15:55 ET: Nova sold Claude's shares and cancelled its orders" +
+        journal.note_exits_held("day_close", f"{flat_by} ET: Nova sells Claude's shares (its flat-by time)")
+        problems = await orders.stand_down(f"{flat_by} ET")
+        seat.event("day_close", f"{flat_by} ET: Nova sold Claude's shares and cancelled its orders" +
                    (f" (not everything closed: {'; '.join(problems)})" if problems else ""), t)
         if problems:
             return  # tried again next pass
@@ -288,8 +308,9 @@ async def run_pass(now: float | None = None) -> None:
     async with _pass_lock:
         et = _et(t)
         hm = (et.hour, et.minute)
-        if et.weekday() < 5 and hm >= AGENT_CLOSE_ET:
-            await _day_close(t)
+        close_hm, flat_by = _flat_by()
+        if et.weekday() < 5 and hm >= close_hm:
+            await _day_close(t, flat_by)
         if seat.is_on() and (hm >= AGENT_OFF_ET or et.weekday() >= 5):
             await end_seat("the trading day ended", t)
             return

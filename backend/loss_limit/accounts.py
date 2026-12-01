@@ -8,11 +8,11 @@
   the execution door trades nothing else. An execution whose commission report has not arrived
   is a cost IBKR has not said yet (``Fill.cost`` None). IBKR not READY is an unknown.
 
-**Whose fill (ADR 061)** -- ``Fill.by``, the loss line an order counts on (``by_of``), from the whose-trade rule
-the Account page's books use (``owners.whose.by_of``): yours on the You line, Claude's, the brain's and Earlier
-bots' on the Bots line until each AI trader's own line lands (ADR 072 build order 4). Nova's own closes are None:
-whose shares they close decides (``loss_limit.count``). Every Live fill is yours: neither AI trader trades Live
-(Invariant #7).
+**Whose fill (ADR 072)** -- ``Fill.by``, the holder that sent the order (``holder_of``), from the whose-trade
+rule the Account page's books use (``owners.whose``): you, Claude, the brain, or a retired bot. ``by_of`` is the
+book it counts on: yours on the You line, Claude's on Claude's, the brain's on the brain's, and Earlier bots' on
+the Account line only. Nova's own closes are None: whose shares they close decides (``loss_limit.count``). Every
+Live fill is yours: neither AI trader trades Live (Invariant #7).
 
 Every read answers ``(count, unknown)``; ``unknown`` says why there is nothing to compare.
 Blocking: the watcher calls ``read`` off the event loop.
@@ -23,9 +23,10 @@ import logging
 import math
 from typing import Any
 
-from constants_loss_limit import LOSS_LIMIT_LINE_BOTS, LOSS_LIMIT_LINE_YOU
+from constants_loss_limit import LOSS_LIMIT_LINE_YOU
 from loss_limit.count import Count, Fill, Held, count
-from owners.whose import by_of as _owner_of  # the whose-trade rule (ADR 072)
+from owners.whose import book_of as _book_of  # the whose-trade rule (ADR 072)
+from owners.whose import holder_of
 
 logger = logging.getLogger(__name__)
 
@@ -34,12 +35,10 @@ _UNSET = 1e300      # IBKR's unset double is 1.797e308
 
 
 def by_of(row: dict[str, Any]) -> str | None:
-    """The loss line a practice ledger row counts on: ``you``, ``bots`` (every trader but you), or None for one of
-    Nova's own closes. ``loss_limit.sell`` reads it here too."""
-    owner = _owner_of(row)
-    if owner is None:
-        return None
-    return LOSS_LIMIT_LINE_YOU if owner == LOSS_LIMIT_LINE_YOU else LOSS_LIMIT_LINE_BOTS
+    """The book a practice ledger row counts on: ``you``, ``claude``, ``brain`` or ``earlier_bots``; None for one
+    of Nova's own closes. A side line's Auto sell reads it to cancel only its own working orders
+    (``loss_limit.sell``)."""
+    return _book_of(holder_of(row))
 
 
 def _num(value: Any) -> float | None:
@@ -82,7 +81,7 @@ def _practice(account: str) -> Count:
             continue
         side = str(row.get("side") or "").upper()
         fills.append(Fill(symbol=str(row["symbol"]), shares=qty if side == "BUY" else -qty, price=price,
-                          cost=Fees.from_dict(row.get("fees")).total, by=by_of(row), ts=ts))
+                          cost=Fees.from_dict(row.get("fees")).total, by=holder_of(row), ts=ts))
     held = {str(r["symbol"]).upper(): Held(shares=float(r["qty"]), mark=_num(r.get("market_price")))
             for r in broker.positions()}
     return count(fills, held)
@@ -111,7 +110,7 @@ def _live_snapshot(account_id: str, start: float) -> tuple[list[Fill], dict[str,
         side = str(getattr(execution, "side", "") or "").upper()
         report = getattr(fill, "commissionReport", None)
         cost = _num(getattr(report, "commission", None)) if getattr(report, "execId", "") else None
-        # Yours: a bot never trades Live (Invariant #7).
+        # Yours: neither Claude nor the brain trades Live (Invariant #7).
         fills.append(Fill(symbol=str(contract.symbol), shares=shares if side in ("BOT", "BUY") else -shares,
                           price=price, cost=cost, by=LOSS_LIMIT_LINE_YOU, ts=when.timestamp()))
     held: dict[str, Held] = {}

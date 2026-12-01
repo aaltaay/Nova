@@ -1,8 +1,10 @@
-"""Claude's own limits on an entry, checked before the execution door (ADR 068 decision 7).
+"""Claude's own limits on an entry, checked before the execution door (ADR 068 decision 7, ADR 072 decision 7).
 
-The door's gates (venue, Freeze all orders, the Bots loss line, buying power, the arm latch) still apply after
-these; this module adds what is Claude's alone and says every refusal in words. Pure over what it is handed, except
-``entry_refusal``'s reads of the seat, the line, Paper and the view lock.
+The door's gates (venue, Freeze all orders, the loss lines, its budget, buying power, the arm latch) still apply
+after these; this module adds what is Claude's alone and says every refusal in words. Its max shares, risk a trade
+and flat by are its column in Settings (``traders.limits``, ``trader-limits.json``), and its day stop is its own
+loss line (``traders.day_stop``). Pure over what it is handed, except those two reads and ``entry_refusal``'s reads
+of the seat, the line, Paper and the view lock.
 """
 from __future__ import annotations
 
@@ -11,26 +13,34 @@ from datetime import datetime
 from typing import Any
 
 from agent_trader.constants_agent_trader import (
-    AGENT_DAY_STOP_USD,
     AGENT_ENTRY_END_ET,
     AGENT_ENTRY_START_ET,
     AGENT_MAX_ENTRIES_A_DAY,
-    AGENT_MAX_RISK_USD,
-    AGENT_MAX_SHARES,
+    AGENT_ORIGIN,
     AGENT_VENUE,
 )
 
 logger = logging.getLogger(__name__)
 
 
-def shape_refusal(order: dict[str, Any]) -> str | None:
-    """Why the order's own numbers break Claude's limits, or None. Long only; every entry carries its stop."""
+def limits() -> dict[str, Any]:
+    """Claude's limits now: ``{max_shares, risk_usd, budget_usd, flat_by}`` (``traders.limits``)."""
+    from traders import limits as trader_limits
+
+    return trader_limits.of(AGENT_ORIGIN)
+
+
+def shape_refusal(order: dict[str, Any], mine: dict[str, Any] | None = None) -> str | None:
+    """Why the order's own numbers break Claude's limits (``mine``, else read now), or None. Long only; every
+    entry carries its stop."""
+    mine = limits() if mine is None else mine
+    max_shares, risk_usd = int(mine["max_shares"]), float(mine["risk_usd"])
     qty, entry, stop = order.get("qty"), order.get("entry"), order.get("stop")
     targets = [t for t in (order.get("target"), order.get("target2")) if t is not None]
     if not isinstance(qty, (int, float)) or qty <= 0 or int(qty) != qty:
         return "shares must be a whole number above 0"
-    if qty > AGENT_MAX_SHARES:
-        return f"{qty:g} shares is over Claude's {AGENT_MAX_SHARES:,} a trade"
+    if qty > max_shares:
+        return f"{qty:g} shares is over Claude's {max_shares:,} a trade"
     if not isinstance(entry, (int, float)) or entry <= 0:
         return "the entry price must be above 0"
     if not isinstance(stop, (int, float)) or stop <= 0:
@@ -38,8 +48,8 @@ def shape_refusal(order: dict[str, Any]) -> str | None:
     if stop >= entry:
         return f"the stop {stop:g} must be under the entry {entry:g} (Claude is long only)"
     risk = (entry - stop) * qty
-    if risk > AGENT_MAX_RISK_USD + 1e-6:
-        return f"${risk:,.2f} between entry and stop is over Claude's ${AGENT_MAX_RISK_USD:,.0f} a trade"
+    if risk > risk_usd + 1e-6:
+        return f"${risk:,.2f} between entry and stop is over Claude's ${risk_usd:,.0f} a trade"
     if not targets:
         return "an entry needs a target to sell into"
     if any(t <= entry for t in targets):
@@ -63,13 +73,23 @@ def window_refusal(now_et: datetime) -> str | None:
     return None
 
 
-def day_refusal(entries: int, pnl: float) -> str | None:
-    """The day stop always applies; the trade count only when ``AGENT_MAX_ENTRIES_A_DAY`` is set (None = no cap)."""
+def past_flat_by(now_et: datetime, mine: dict[str, Any] | None = None) -> str | None:
+    """Why no new trade may open now -- Claude's flat-by time has come -- or None. Nova sells its shares then
+    (``agent_trader.watcher``), so a trade opened after it would be held to the close."""
+    flat_by = str((limits() if mine is None else mine)["flat_by"])
+    if now_et.weekday() < 5 and now_et.strftime("%H:%M") >= flat_by:
+        return f"It is past Claude's flat-by time ({flat_by} ET): no new trade today"
+    return None
+
+
+def day_refusal(entries: int, pnl: float | None) -> str | None:
+    """The day stop always applies -- Claude's own loss line (``traders.day_stop``, ADR 072 decision 8) -- and the
+    trade count only when ``AGENT_MAX_ENTRIES_A_DAY`` is set (None = no cap)."""
+    from traders import day_stop
+
     if AGENT_MAX_ENTRIES_A_DAY is not None and entries >= AGENT_MAX_ENTRIES_A_DAY:
         return f"Claude has opened {entries} of its {AGENT_MAX_ENTRIES_A_DAY} trades today"
-    if pnl <= AGENT_DAY_STOP_USD:
-        return f"Claude is done for today: ${pnl:,.2f} reached its ${AGENT_DAY_STOP_USD:,.0f} day stop"
-    return None
+    return day_stop.refusal(AGENT_ORIGIN, pnl)
 
 
 def entry_refusal(order: dict[str, Any], *, pending_breaks: int = 0) -> tuple[str, str] | None:
@@ -93,7 +113,9 @@ def entry_refusal(order: dict[str, Any], *, pending_breaks: int = 0) -> tuple[st
         return AGENT_SWITCH_OFF, "Claude's switch is Off: no new trades until the operator switches it On"
     if venue() != AGENT_VENUE:
         return AGENT_NOT_PAPER, f"the desk is on {venue()}: Claude opens trades only while it is on Paper"
-    if (why := shape_refusal(order)) or (why := window_refusal(now_et())):
+    mine = limits()
+    clock = now_et()
+    if (why := shape_refusal(order, mine)) or (why := window_refusal(clock)) or (why := past_flat_by(clock, mine)):
         return AGENT_LIMIT, why
     sym = str(order.get("symbol") or "").upper()
     if halts.halted(sym) is True:

@@ -109,9 +109,7 @@ def on_refusal(trader: str, now: float | None = None) -> tuple[str, str] | None:
     name = said(trader)
     if venue() == "live":
         return TRADER_LIVE, f"The desk is on Live: {name} trades Paper and Sim only, so it stays Off."
-    if trader == OWNER_CLAUDE and (why := _claude_day_stop()):
-        return TRADER_DAY_STOP, why
-    if trader == OWNER_BRAIN and (why := _brain_day_stop()):
+    if why := day_stop(trader):
         return TRADER_DAY_STOP, why
     from traders import limits
 
@@ -141,28 +139,28 @@ def et(ts: float) -> Any:
     return datetime.fromtimestamp(float(ts), ET)
 
 
-def _brain_day_stop() -> str | None:
-    """The brain's day stop was reached today (its door's rule until its loss line lands, build order 4); None when
-    it was not, or when Paper cannot be read -- the door refuses each entry itself then (``BRAIN_STALE``)."""
-    from brain import book, rules
+def _day_pnl(trader: str) -> float | None:
+    """``trader``'s day so far on its own book; None when Paper cannot be read -- its own door refuses each entry
+    itself then (``AGENT_STALE``, ``BRAIN_STALE``), and a line that already tripped still reads."""
+    from agent_trader import ledger
+    from brain import book
 
     try:
-        return rules.day_refusal(book.day_pnl())
-    except book.ReadError:
-        logger.warning("TRADERS: Paper could not be read for the brain's day stop", exc_info=True)
-        return None
+        if trader == OWNER_CLAUDE:
+            return float(ledger.day_pnl())
+        if trader == OWNER_BRAIN:
+            return float(book.day_pnl())
+    except (ledger.ReadError, book.ReadError):
+        logger.warning("TRADERS: Paper could not be read for %s's day stop", trader, exc_info=True)
+    return None
 
 
-def _claude_day_stop() -> str | None:
-    """Claude's day stop tripped today (its seat's rule until its loss line lands, batch 4); None when it has not, or
-    when Paper cannot be read -- the seat refuses each entry itself then (``AGENT_STALE``)."""
-    from agent_trader import ledger, rules
+def day_stop(trader: str) -> str | None:
+    """Why ``trader`` is done for today -- its own loss line was reached (``traders.day_stop``, ADR 072 decision
+    8) -- or None. Read on the loss limit's own clock, never the caller's."""
+    from traders import day_stop as line
 
-    try:
-        return rules.day_refusal(0, ledger.day_pnl())
-    except ledger.ReadError:
-        logger.warning("TRADERS: Paper could not be read for Claude's day stop", exc_info=True)
-        return None
+    return line.refusal(trader, _day_pnl(trader))
 
 
 def set_switch(trader: str, on: bool, by: str, now: float | None = None) -> dict[str, Any]:

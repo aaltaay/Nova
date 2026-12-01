@@ -1,15 +1,16 @@
-"""Today's warnings and trips per account and line, kept across a restart (ADR 056, ADR 061).
+"""Today's warnings and trips per account and line, kept across a restart (ADR 056, ADR 063, ADR 072).
 
 The file ``loss-limit-state.json`` in the operator cache (``architecture/schema/loss-limit.md``):
-``{schema_version: 2, day: "YYYY-MM-DD", accounts: {ACCOUNT: {LINE: {warned_at, warned_loss,
+``{schema_version: 3, day: "YYYY-MM-DD", accounts: {ACCOUNT: {LINE: {warned_at, warned_loss,
 tripped_at, tripped_loss, limit_usd, sell, sold, sell_error}}}}`` (``LINE`` one of ``account`` /
-``you`` / ``bots``; ``sell``: ``pending`` | ``done``, Auto sell only). Owner: this module.
+``you`` / ``claude`` / ``brain``; ``sell``: ``pending`` | ``done``, Auto sell only). Owner: this module.
 Invalidation: a file from an earlier desk day (04:00 ET of the trading session, ``day_start``) reads empty; any change
 to the setting clears today's records (``clear``). A version 1 file -- one record per account, the
-one line ADR 056 had -- reads as each account's Account line, so a trip from before the upgrade
-still holds. An unreadable file or an unknown version reads as no trip -- logged and stated in
-``error`` -- because the watcher reads the loss again within a second and trips again if it is
-still past the line; the lock is never assumed from a file Nova cannot read.
+one line ADR 056 had -- reads as each account's Account line, and a version 2 file keeps its Account and You
+lines (its retired ``bots`` line is dropped), so a trip from before the upgrade still holds. An unreadable file or
+an unknown version reads as no trip -- logged and stated in ``error`` -- because the watcher reads the loss again
+within a second and trips again if it is still past the line; the lock is never assumed from a file Nova cannot
+read.
 """
 from __future__ import annotations
 
@@ -31,7 +32,8 @@ from constants_loss_limit import (
 
 logger = logging.getLogger(__name__)
 
-_V1 = 1
+_V1, _V2 = 1, 2
+_READS = (_V1, _V2, LOSS_LIMIT_STATE_SCHEMA_VERSION)
 _lock = threading.Lock()
 _loaded_from: Path | None = None
 _doc: dict[str, Any] = {"day": None, "accounts": {}}
@@ -82,7 +84,7 @@ def _read(at: Path) -> tuple[dict[str, Any], str | None]:
         logger.warning("LOSS LIMIT: %s is unreadable -- no trip is read from it", at, exc_info=True)
         return empty, f"Nova could not read today's loss limit record ({type(exc).__name__})"
     version = doc.get("schema_version") if isinstance(doc, dict) else None
-    if version not in (_V1, LOSS_LIMIT_STATE_SCHEMA_VERSION):
+    if version not in _READS:
         logger.warning("LOSS LIMIT: %s has schema_version %s -- no trip is read from it", at, version)
         return empty, (f"Today's loss limit record is version {version}; this Nova reads version "
                        f"{LOSS_LIMIT_STATE_SCHEMA_VERSION}")
@@ -91,7 +93,8 @@ def _read(at: Path) -> tuple[dict[str, Any], str | None]:
     for account, row in accounts.items():
         if account not in LOSS_LIMIT_ACCOUNTS or not isinstance(row, dict):
             continue
-        # Version 1 kept one record per account: ADR 056's one line, now the Account line.
+        # Version 1 kept one record per account: ADR 056's one line, now the Account line. Version 2's ``bots``
+        # line is not one of today's lines (ADR 072), so ``_lines`` leaves it out and keeps the others.
         clean[account] = {LOSS_LIMIT_LINE_ACCOUNT: dict(row)} if version == _V1 else _lines(row)
     return {"day": doc.get("day") if isinstance(doc.get("day"), str) else None, "accounts": clean}, None
 

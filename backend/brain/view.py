@@ -8,7 +8,6 @@ from typing import Any
 
 from brain import book, rules, session
 from brain.constants_brain import (
-    BRAIN_DAY_STOP_USD,
     BRAIN_ORIGIN,
     BRAIN_SCHEMA_VERSION,
     BRAIN_UNREAD_TEXT,
@@ -48,7 +47,6 @@ def fill_trader(out: dict[str, Any]) -> None:
     out["connected"] = session.connected()
     out["reading"] = reading(lane["symbol"])
     out["events"] = session.events()
-    out["today"]["loss_limit_usd"] = BRAIN_DAY_STOP_USD
     if not out["on"]:
         return
     position = out.get("position")
@@ -90,8 +88,7 @@ def status(session_id: str | None = None) -> dict[str, Any]:
         logger.warning("BRAIN view: Paper's orders could not be read", exc_info=True)
         error = BRAIN_UNREAD_TEXT
     handed = traders_view._handed(BRAIN_ORIGIN, broker)
-    today = traders_view._today(BRAIN_ORIGIN, broker)
-    today["loss_limit_usd"] = BRAIN_DAY_STOP_USD
+    today = traders_view._today(BRAIN_ORIGIN, broker)   # its day against its own loss line, its day stop
     return {
         "schema_version": BRAIN_SCHEMA_VERSION, "generated_at": now, "venue": venue(),
         "switch": {"on": switches.is_on(BRAIN_ORIGIN, now), "can_turn_on": refused_on is None,

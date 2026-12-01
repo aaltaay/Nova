@@ -1,4 +1,4 @@
-"""Auto sell: at a line, close what was opened today -- and nothing held before (ADR 056, ADR 061).
+"""Auto sell: at a line, close what was opened today -- and nothing held before (ADR 056, ADR 063, ADR 072).
 
 For each stock the count holds open from today, on that account whatever the desk shows
 (``target_venue``): cancel its working orders (source ``cancel_working``), then close it through
@@ -11,12 +11,14 @@ market at any hour; Live closes at market in regular hours and with a marketable
 (``execution.flatten_exit``). A stock held before today is never in the list. Each close is tried up
 to ``LOSS_LIMIT_SELL_RETRIES`` times and answers ``{symbol, side, qty, ok, order_id, error}``.
 
-Which line sold (ADR 061): the Account line closes every share opened today, after cancelling every
-working order on those stocks, with origin ``loss_limit``. The You or Bots line closes only that
-side's shares (the count's ``opened_today(line)``) and cancels only that side's working orders there
+Which line sold (ADR 072 decision 8): the Account line closes every share opened today, after cancelling every
+working order on those stocks, with origin ``loss_limit``. The You line, Claude's line or the brain's closes
+only that book's shares (the count's ``opened_today(line)``) and cancels only that book's working orders there
 (``loss_limit.accounts.by_of``; on Live every order is yours), with origin ``loss_limit_you`` /
-``loss_limit_bots`` -- so the count gives the sold shares back to that side, and the Orders table
-says which line sold.
+``loss_limit_claude`` / ``loss_limit_brain`` -- so the count gives the sold shares back to that book, and the
+Orders table says which line sold. A trader's line sells its shares whoever is managing them: a position it
+handed to you is still on its record and its line (``owners.rules``). It never sells on Live: neither Claude
+nor the brain trades there, and the venue door refuses it (``execution.venue_door``).
 """
 from __future__ import annotations
 
@@ -30,6 +32,7 @@ from constants_loss_limit import (
     LOSS_LIMIT_ORIGIN,
     LOSS_LIMIT_SELL_RETRIES,
     LOSS_LIMIT_SIDE_ORIGINS,
+    LOSS_LIMIT_TRADER_LINES,
 )
 
 logger = logging.getLogger(__name__)
@@ -128,6 +131,10 @@ async def sell_opened_today(account: str, stocks: list[dict[str, Any]],
     ``on_close`` hears each close's answer as soon as it has one, so the caller can save it before
     the next close is sent: a restart mid-sale never loses a close that already went out."""
     if not stocks:
+        return []
+    if account == "live" and line in LOSS_LIMIT_TRADER_LINES:
+        # Every Live fill is yours, so the count never lists shares here; said, never sent, if one ever did.
+        logger.error("LOSS LIMIT: the %s line listed shares on Live -- nothing was sold: it never trades Live", line)
         return []
     symbols = {s["symbol"].upper() for s in stocks}
     try:

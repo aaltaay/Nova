@@ -13,7 +13,8 @@ TRADERS_SCHEMA_VERSION = 1            # GET /api/traders
 TRADER_DEFAULT_MAX_SHARES = 1_000
 TRADER_DEFAULT_RISK_USD = 150
 TRADER_DEFAULT_BUDGET_USD = 25_000
-TRADER_DEFAULT_FLAT_BY = "15:55"
+TRADER_DEFAULT_FLAT_BY = "15:55"      # also the latest a flat-by may be: neither trader holds overnight
+TRADER_FLAT_BY_EARLIEST = "09:30"
 
 # Why On is refused (409 ``{reason, error}``).
 TRADER_LIVE = "TRADER_LIVE"
@@ -21,6 +22,10 @@ TRADER_DAY_STOP = "TRADER_DAY_STOP"
 TRADER_PAST_FLAT_BY = "TRADER_PAST_FLAT_BY"
 TRADER_OPERATOR_ONLY = "TRADER_OPERATOR_ONLY"
 TRADER_UNKNOWN = "TRADER_UNKNOWN"
+# ``PUT /api/traders/{trader}/limits``: a value out of its rule, or an unknown key (400); the file could not be
+# written (503).
+TRADER_LIMITS_INVALID = "TRADER_LIMITS_INVALID"
+TRADER_LIMITS_UNSAVED = "TRADER_LIMITS_UNSAVED"
 # The door refuses an AI trader's new order while its switch is Off.
 TRADER_OFF = "TRADER_OFF"
 

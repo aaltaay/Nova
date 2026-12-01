@@ -11,6 +11,8 @@ from typing import Any
 
 from constants_owners import AI_TRADERS, OWNER_BRAIN, OWNER_CLAUDE
 from constants_traders import (
+    TRADER_DAY_STOP,
+    TRADER_LIVE,
     TRADER_STATE_BUY_SET,
     TRADER_STATE_DONE,
     TRADER_STATE_IN_TRADE,
@@ -73,9 +75,13 @@ def _position(trader: str, broker: Any, handed_symbols: set[str]) -> dict[str, A
 
 
 def _today(trader: str, broker: Any) -> dict[str, Any]:
+    """The trader's day on its own book against its own loss line, which is its day stop (``traders.day_stop``):
+    ``loss_limit_usd`` is the line as a negative number (None with no line), ``tripped_at`` when it tripped."""
+    from traders import day_stop
+
     owners = getattr(broker.ledger, "owners", None)
     pnl = None if owners is None else round(owners.today(trader, broker.ledger.mark_or_cost)["day_pnl"], 2)
-    return {"pnl": pnl, "loss_limit_usd": None, "tripped_at": None}
+    return {"pnl": pnl, **day_stop.today(trader)}
 
 
 def _limits(trader: str, broker: Any) -> dict[str, Any]:
@@ -104,7 +110,10 @@ def trader_view(trader: str, switch: dict[str, Any], now: float) -> dict[str, An
     }
     if trader == OWNER_CLAUDE:
         _claude(out)
-    if why is not None and why[0] == "TRADER_DAY_STOP":
+    # Its own loss line reached today (``traders.day_stop``). On Live, On is refused for the venue before the day
+    # stop is asked, so it is asked here: a done day says so whatever the desk shows.
+    if why is not None and (why[0] == TRADER_DAY_STOP
+                            or (why[0] == TRADER_LIVE and switches.day_stop(trader) is not None)):
         out["done_for_today"] = True
     if not out["on"]:
         out["state"] = TRADER_STATE_DONE if out["done_for_today"] else TRADER_STATE_OFF
@@ -165,7 +174,6 @@ def _claude(out: dict[str, Any]) -> None:
     out["lane"] = {"symbol": line.get("symbol"), "depth": bool(line.get("depth")), "tape": bool(line.get("tape"))}
     out["note"] = seat.get("note")
     out["today"]["pnl"] = seat.get("today", {}).get("pnl", out["today"]["pnl"])
-    out["today"]["loss_limit_usd"] = seat.get("today", {}).get("day_stop")
     if out["on"]:
         state = str(seat.get("state") or "")
         out["state"] = _SEAT_STATES.get(state, TRADER_STATE_WATCHING)

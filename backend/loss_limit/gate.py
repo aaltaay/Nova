@@ -1,16 +1,19 @@
-"""No new buys: the order an account refuses after a daily loss line, and the words (ADR 056, ADR 061).
+"""No new buys: the order an account refuses after a daily loss line, and the words (ADR 056, ADR 063, ADR 072).
 
 ``execution.service`` asks ``buy_refusal`` with the door's own venue for every place, bracket or
-exit pair from a non-protective source, yours and the bots' alike: a BUY, and a SELL that opens a
+exit pair from a non-protective source, whoever sent it: a BUY, and a SELL that opens a
 short. Selling what is held, a BUY that covers a short (ADR 048), cancels, Flatten and KILL are
-never refused. The bot and stock mode ask ``stopped`` / ``buys_stopped`` for their side.
+never refused. The sensors ask ``stopped`` for your side.
 
-Which line holds whom (ADR 061): the Account line's trip holds every new buy on the account; the
-You line's holds only yours, and the Bots line's only the bots'. Whose an order is comes from its
-own source: ``bot`` is the bots' (every bot entry, Auto-entry and the Live Trader bot's steps), any
-other source is yours. A buy is refused only while No new buys is checked and a line that holds
-that side tripped today; raising a limit, turning a line off or unchecking No new buys clears the
-trips (``loss_limit.state.clear``).
+Which line holds whom (ADR 072 decision 8): the Account line's trip holds every new entry on the account --
+yours, Claude's and the brain's. The You line holds only yours; Claude's line only orders stamped
+``origin: "claude"``; the brain's only ``origin: "brain"`` (``actor_of``). Your buys are refused only while No new
+buys is checked and a line that holds you tripped today; raising a limit, turning a line off or unchecking No
+new buys clears the trips (``loss_limit.state.clear``).
+
+**A trader's line is its day stop.** Once Claude's or the brain's own line tripped today, that trader's new
+entries are refused whatever No new buys says (``line_trip``, ``trader_trip``): the checkbox is yours, and
+unchecking it never lifts an AI trader's day stop. Raising the trader's line, or emptying its box, does.
 """
 from __future__ import annotations
 
@@ -20,9 +23,12 @@ from zoneinfo import ZoneInfo
 
 from constants_loss_limit import (
     LOSS_LIMIT_LINE_ACCOUNT,
-    LOSS_LIMIT_LINE_BOTS,
+    LOSS_LIMIT_LINE_BRAIN,
+    LOSS_LIMIT_LINE_CLAUDE,
     LOSS_LIMIT_LINE_YOU,
     LOSS_LIMIT_REASON_NO_NEW_BUYS,
+    LOSS_LIMIT_TRADER_ACCOUNT,
+    LOSS_LIMIT_TRADER_LINES,
 )
 
 _ET = ZoneInfo("America/New_York")
@@ -30,21 +36,27 @@ _NAMES = {"live": "Live", "paper": "Paper", "sim": "Sim"}
 _PROTECTIVE = frozenset({"kill", "cancel_working", "flatten"})
 STILL_WORKS = "Selling what you hold, covering a short, cancels, Flatten and KILL still work."
 TO_BUY_AGAIN = "To buy again, raise the limit or uncheck No new buys in Settings > Loss limits."
+
+
+def _trader_words(name: str, said: str) -> dict[str, str]:
+    """A trader's line in words; ``name`` starts a sentence ("The brain"), ``said`` sits inside one ("the brain")."""
+    return {"reached": f"{name}'s daily loss limit reached", "down": f"{said}'s trades down", "limit": "its",
+            "held": f"{said} is done for today", "still": "; your own buys still work",
+            "works": "Its open trade keeps its exits, and its closes and cancels still work.",
+            "again": f"To let {said} trade again today, raise {said}'s limit in Settings > Loss limits."}
+
+
 # Each line in words: what reached it, whose loss, whose limit, who may not buy, who still may.
 _LINE_WORDS = {
     LOSS_LIMIT_LINE_ACCOUNT: {"reached": "Daily loss limit reached", "down": "down", "limit": "your",
                               "held": "no new buys", "still": "", "works": STILL_WORKS, "again": TO_BUY_AGAIN},
     LOSS_LIMIT_LINE_YOU: {"reached": "Your trades' daily loss limit reached", "down": "your trades down",
-                          "limit": "your", "held": "no new buys of yours", "still": "; the bots still trade",
-                          "works": STILL_WORKS,
+                          "limit": "your", "held": "no new buys of yours",
+                          "still": "; Claude and the brain still trade", "works": STILL_WORKS,
                           "again": "To buy again, raise your trades' limit or uncheck No new buys in "
                                    "Settings > Loss limits."},
-    LOSS_LIMIT_LINE_BOTS: {"reached": "The bots' daily loss limit reached", "down": "the bots' trades down",
-                           "limit": "their", "held": "no new bot entries", "still": "; your own buys still work",
-                           "works": "A bot's own exits, selling, covering a short, cancels, Flatten and KILL "
-                                    "still work.",
-                           "again": "To let the bots buy again, raise the bots' limit or uncheck No new buys in "
-                                    "Settings > Loss limits."},
+    LOSS_LIMIT_LINE_CLAUDE: _trader_words("Claude", "Claude"),
+    LOSS_LIMIT_LINE_BRAIN: _trader_words("The brain", "the brain"),
 }
 
 
@@ -59,9 +71,12 @@ def money(value: float | None) -> str:
     return f"${text[:-3] if text.endswith('.00') else text}"
 
 
-def actor_of(source: str | None) -> str:
-    """Whose order an opening command is, from its own source: ``bots`` for ``bot``, else ``you``."""
-    return LOSS_LIMIT_LINE_BOTS if source == "bot" else LOSS_LIMIT_LINE_YOU
+def actor_of(source: str | None, origin: str | None = None) -> str:
+    """Whose order an opening command is, from its own stamps: ``claude`` or ``brain`` for an order stamped with
+    that origin, else ``you``. A retired bot's order never reaches here: the door refuses it first
+    (``execution.retired_senders``)."""
+    del source  # the origin alone names an AI trader; kept so callers pass the order's own stamps
+    return origin if origin in LOSS_LIMIT_TRADER_LINES else LOSS_LIMIT_LINE_YOU
 
 
 def _clock(epoch: Any) -> str | None:
@@ -75,12 +90,11 @@ def _until(epoch: float) -> str:
     return f"{end:%H:%M} ET {end:%a} {end:%b} {end.day}"
 
 
-def line_stop(account: str, line: str, now: float | None = None) -> dict[str, Any] | None:
-    """``{account, line, tripped_at, loss, limit_usd, until, text}`` while ``line`` stops new buys on ``account``."""
-    from loss_limit import settings, state
+def line_trip(account: str, line: str, now: float | None = None) -> dict[str, Any] | None:
+    """``{account, line, tripped_at, loss, limit_usd, until, text}`` when ``line`` tripped on ``account`` today,
+    whatever No new buys says."""
+    from loss_limit import state
 
-    if not settings.current()["no_new_buys"]:
-        return None
     row = state.record(account, now, line=line)
     if not row.get("tripped_at"):
         return None
@@ -95,9 +109,26 @@ def line_stop(account: str, line: str, now: float | None = None) -> dict[str, An
             "text": f"{said}: {words['held']} until {_until(end)}{words['still']}. {words['works']} {words['again']}"}
 
 
+def line_stop(account: str, line: str, now: float | None = None) -> dict[str, Any] | None:
+    """``line_trip`` while ``line`` stops new entries on ``account``: your lines (the Account line and the You
+    line) only while No new buys is checked; a trader's own line always -- it is its day stop."""
+    from loss_limit import settings
+
+    if line not in LOSS_LIMIT_TRADER_LINES and not settings.current()["no_new_buys"]:
+        return None
+    return line_trip(account, line, now)
+
+
+def trader_trip(trader: str, now: float | None = None) -> dict[str, Any] | None:
+    """``trader``'s own line's trip today on the account it trades (Paper), or None: its day stop was reached."""
+    if trader not in LOSS_LIMIT_TRADER_LINES:
+        return None
+    return line_trip(LOSS_LIMIT_TRADER_ACCOUNT, trader, now)
+
+
 def stopped(account: str | None, now: float | None = None, *, actor: str) -> dict[str, Any] | None:
-    """The stop holding ``actor``'s (``you`` | ``bots``) new buys on ``account``, or None while they are open:
-    the Account line's trip, which holds everyone, else ``actor``'s own line's."""
+    """The stop holding ``actor``'s (``you`` | ``claude`` | ``brain``) new entries on ``account``, or None while
+    they are open: the Account line's trip, which holds everyone, else ``actor``'s own line's."""
     if account is None:
         return None
     for line in (LOSS_LIMIT_LINE_ACCOUNT, actor):
@@ -120,19 +151,16 @@ def buy_refusal(
     covers: bool = False,
     origin: str | None = None,
 ) -> dict[str, Any] | None:
-    """``{code, text}`` when ``venue`` refuses this order under No new buys, else None.
+    """``{code, text}`` when ``venue`` refuses this order after a loss line, else None.
 
     It refuses what opens or adds: a BUY that covers nothing, or a SELL that opens a short -- held by
-    the Account line, or by the line of the side the order's source names. Claude's lane on Paper has its own
-    daily max loss (ADR 068, operator 2026-10-26: "a max loss of $500 ... for claude lane"), checked by
-    ``agent_trader.rules`` before the door, so the shared lines do not stop Claude's buys there."""
+    the Account line, or by the line of whoever the order's origin names (``actor_of``). The Account line holds
+    Claude and the brain too (ADR 072 decision 8; ADR 068's exception for ``origin: "claude"`` is gone)."""
     upper = (side or "").upper()
     opens = (upper == "BUY" and not covers) or (upper == "SELL" and short_entry)
     if not opens or source in _PROTECTIVE:
         return None
-    if origin == "claude" and venue == "paper":
-        return None
-    held = stopped(venue, actor=actor_of(source))
+    held = stopped(venue, actor=actor_of(source, origin))
     if held is None:
         return None
     return {"code": LOSS_LIMIT_REASON_NO_NEW_BUYS, "text": held["text"]}

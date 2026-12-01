@@ -86,7 +86,9 @@ EXECUTION_ORIGINS = (
     "all_stop",       # retired (ADR 056): kept so rows from before it still read; nothing sends it
     "loss_limit",     # ADR 056: the daily loss limit's Auto sell (the Account line)
     "loss_limit_you",   # ADR 061: the You line's Auto sell -- your shares opened today only
-    "loss_limit_bots",  # ADR 061: the Bots line's Auto sell -- the bots' shares opened today only
+    "loss_limit_bots",  # retired (ADR 072): the Bots line's Auto sell; kept so its rows still read, nothing sends it
+    "loss_limit_claude",  # ADR 072: Claude's loss line's Auto sell -- Claude's shares opened today, Paper only
+    "loss_limit_brain",   # ADR 072: the brain's loss line's Auto sell -- the brain's shares opened today, Paper only
     "bot",
     "auto_entry",
     "approve",

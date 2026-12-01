@@ -6,12 +6,10 @@ from typing import Any
 
 from agent_trader import clock
 from agent_trader.constants_agent_trader import (
-    AGENT_DAY_STOP_USD,
     AGENT_LEASE_SEC,
     AGENT_MAX_ENTRIES_A_DAY,
-    AGENT_MAX_RISK_USD,
-    AGENT_MAX_SHARES,
     AGENT_NAME,
+    AGENT_ORIGIN,
     AGENT_SCHEMA_VERSION,
     AGENT_VENUE,
     SEAT_DONE,
@@ -94,8 +92,10 @@ def _switch(t: float) -> dict[str, Any]:
 
 def status(now: float | None = None) -> dict[str, Any]:
     from agent_trader import ledger, lines, reflexes, rules, seat, watcher
+    from traders import day_stop
 
     t = clock.now() if now is None else now
+    mine = rules.limits()
     st = seat.snapshot()
     sym = st.get("symbol")
     read_error, fills, working, positions, pnl, entries = None, [], [], {}, None, 0
@@ -108,7 +108,9 @@ def status(now: float | None = None) -> dict[str, Any]:
     except ledger.ReadError:
         logger.warning("AGENT status: Paper could not be read", exc_info=True)
         read_error = ledger.UNREAD_TEXT
-    done = pnl is not None and rules.day_refusal(entries, pnl) is not None
+    # Its own loss line is its day stop (``traders.day_stop``): a line that tripped holds even while Paper cannot
+    # be read just now.
+    done = rules.day_refusal(entries, pnl) is not None
     holds = bool(sym) and lines.holds_depth(sym)
     breaks = st.get("breaks") or []
     state = state_of(st, holds_line=holds, positions=positions, working=len(working), breaks=len(breaks), done=done)
@@ -141,8 +143,8 @@ def status(now: float | None = None) -> dict[str, Any]:
         "reflexes": [{**r, "text": reflexes.text(r)} for r in st.get("reflexes") or []],
         "exits": st.get("exits") or {},
         "today": {"entries": entries, "max_entries": AGENT_MAX_ENTRIES_A_DAY, "pnl": pnl,
-                  "day_stop": AGENT_DAY_STOP_USD, "fills": len(fills)},
-        "limits": {"max_shares": AGENT_MAX_SHARES, "max_risk_usd": AGENT_MAX_RISK_USD},
+                  "day_stop": day_stop.today(AGENT_ORIGIN)["loss_limit_usd"], "fills": len(fills)},
+        "limits": {"max_shares": int(mine["max_shares"]), "max_risk_usd": float(mine["risk_usd"])},
         "note": st.get("note"),
         "events": list(reversed(st.get("events") or []))[:_EVENTS_SHOWN],
         "read_error": read_error,

@@ -75,10 +75,10 @@ def _held(symbol: str) -> float:
 def position(symbol: str, fills: list[dict[str, Any]] | None = None) -> float:
     """Claude's shares in ``symbol``: its own fills, never more than Paper holds.
 
-    Nova's own closes sell Claude's shares under their own origin -- the loss limit's Auto sell (``loss_limit`` /
-    ``loss_limit_bots``), KILL, a margin call -- so Claude's fills alone would still count shares Paper no longer
-    holds (Codex review, PR #1239). Claude opens only where nobody else holds shares (``others_in``), so the account's
-    shares cap its own.
+    Nova's own closes sell Claude's shares under their own origin -- the loss limit's Auto sell (``loss_limit``, or
+    Claude's own line's ``loss_limit_claude``), KILL, a margin call -- so Claude's fills alone would still count
+    shares Paper no longer holds (Codex review, PR #1239). Claude opens only where nobody else holds shares
+    (``others_in``), so the account's shares cap its own.
     """
     rows = fills if fills is not None else fills_today()
     return min(_own(symbol, rows), _held(symbol))

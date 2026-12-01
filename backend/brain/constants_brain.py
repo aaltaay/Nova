@@ -12,8 +12,8 @@ BRAIN_SETUP_PREFIX = "brain:"
 BRAIN_HEARTBEAT_STALE_SEC = 30.0
 # Nova's own check of the brain's flat-by time, and of a program that stopped answering.
 BRAIN_TICK_SEC = 5.0
-# The brain's day stop until its loss line lands (ADR 072 build order 4): its own book's P&L today, as Claude's.
-BRAIN_DAY_STOP_USD = -500.0
+# The brain's day stop is its own loss line (ADR 072 decision 8, ``traders.day_stop``): $500 until you change it in
+# Settings > Loss limits, on its own book's P&L today.
 
 BRAIN_NOTE_MAX = 280
 BRAIN_WHY_MAX = 140

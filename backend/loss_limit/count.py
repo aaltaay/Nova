@@ -1,4 +1,4 @@
-"""What the daily loss limit counts: trades opened today, nothing held before, and whose (ADR 056, ADR 061). Pure.
+"""What the daily loss limit counts: trades opened today, nothing held before, and whose (ADR 056, ADR 063, ADR 072). Pure.
 
 Per stock with fills today: the cash those fills moved (a buy pays, a sell receives), less their
 commissions and fees, plus the shares still held at the account's own mark. A stock the account
@@ -7,15 +7,19 @@ however it was traded today. An open position with no usable mark makes the whol
 unknown: a stated unknown, never a guess. An unknown commission is counted as unknown in words
 but the rest still counts -- a commission only ever adds to a loss.
 
-**Whose trade (ADR 061).** A trade belongs to the side whose order opened its shares. ``Fill.by``
-is ``you`` or ``bots`` -- read from the order's own stamps by ``loss_limit.accounts`` -- or None for
-one of Nova's own closes (KILL, the day cover, a margin call, the Account line's Auto sell). A
-stock's fills are read in the order they filled. Each first closes shares held the other way: its
-own side's first, then the other side's, while Nova's own close takes from each side in proportion
-to what it holds. The cash a close moves, and its share of the commission, go to the side whose
-shares it closed. What is left opens for the side that sent it (Nova's own close never opens; if
-one did, it is yours -- it is not a bot's order). Each side's P&L is its cash plus its shares at
-the mark, and the two always add up to the account's.
+**Whose trade (ADR 072).** A trade belongs to whoever's order opened its shares. ``Fill.by`` is the holder
+that sent the fill -- ``you``, ``claude``, ``brain``, a retired bot by its origin, or ``bots`` for a close of
+every holder but you -- read from the order's own stamps by ``loss_limit.accounts``
+(``owners.whose.holder_of``), or None for one of Nova's own closes (KILL, the day cover, a margin call, the
+Account line's Auto sell). A stock's fills are read in the order they filled, and each splits across the
+stock's holders by the books' own rule (``owners.split.split_fill``): it first closes shares held the other
+way -- its sender's own first; Nova's own close takes from each side in proportion to what it holds -- and
+what is left opens for its sender (Nova's own close never opens; if one did, it is yours). The cash a part
+moves, and its share of the commission, go to the holder whose shares it closed or opened.
+
+Each book's P&L -- yours, Claude's, the brain's and Earlier bots' (``LOSS_LIMIT_BOOKS``) -- is its holders'
+cash plus their shares at the mark, and the books always add up to the account's. You, Claude and the brain
+each have a line; Earlier bots' figure counts on the Account line only.
 """
 from __future__ import annotations
 
@@ -23,8 +27,9 @@ import math
 from dataclasses import dataclass, field
 from typing import Iterable, Mapping
 
-from constants_loss_limit import LOSS_LIMIT_LINE_ACCOUNT, LOSS_LIMIT_LINE_YOU, LOSS_LIMIT_SIDES
-from owners.split import closing as _closing  # the rule's one owner (ADR 069)
+from constants_loss_limit import LOSS_LIMIT_BOOKS, LOSS_LIMIT_LINE_ACCOUNT, LOSS_LIMIT_LINE_YOU
+from owners.split import split_fill as _split_fill  # the rule's one owner (ADR 069, ADR 072)
+from owners.whose import book_of as _book_of
 
 _EPS = 1e-6
 
@@ -35,7 +40,7 @@ class Fill:
     shares: float          # signed: + bought, - sold
     price: float
     cost: float | None     # commission and fees; None when the account has not said
-    by: str | None = LOSS_LIMIT_LINE_YOU    # ``you`` | ``bots`` | None: one of Nova's own closes
+    by: str | None = LOSS_LIMIT_LINE_YOU    # the holder that sent it; None: one of Nova's own closes
     ts: float = 0.0        # when it filled: a stock's fills are read in this order
 
 
@@ -49,11 +54,11 @@ class Held:
 class Count:
     pnl: float | None                      # today's trades' P&L, negative a loss; None when unknown
     unknown: str | None = None             # why ``pnl`` is None
-    # [{symbol, pnl, shares, by: {you: {pnl, shares}, bots: {pnl, shares}}}] counted today
+    # [{symbol, pnl, shares, by: {you: {pnl, shares}, claude: {...}, brain: {...}, earlier_bots: {...}}}]
     stocks: list[dict] = field(default_factory=list)
     held_before: list[str] = field(default_factory=list)  # stocks held before today: never counted
     costs_unknown: int = 0                 # fills whose commission the account has not said
-    sides: dict[str, float] = field(default_factory=dict)  # {you, bots}: each side's P&L
+    sides: dict[str, float] = field(default_factory=dict)  # each book's P&L (``LOSS_LIMIT_BOOKS``)
 
     @property
     def loss(self) -> float | None:
@@ -61,7 +66,7 @@ class Count:
         return self.loss_of(LOSS_LIMIT_LINE_ACCOUNT)
 
     def pnl_of(self, line: str) -> float | None:
-        """``line``'s P&L: the account's, or one side's; None when unknown."""
+        """``line``'s P&L: the account's, or one book's; None when unknown."""
         if self.pnl is None:
             return None
         return self.pnl if line == LOSS_LIMIT_LINE_ACCOUNT else float(self.sides.get(line, 0.0))
@@ -72,7 +77,7 @@ class Count:
 
     def opened_today(self, line: str = LOSS_LIMIT_LINE_ACCOUNT) -> list[dict]:
         """What Auto sell may sell for ``line``, ``[{symbol, pnl, shares}]``: counted today and still held --
-        every share for the Account line, only that side's for a side line."""
+        every share for the Account line, only that book's for a side line."""
         out: list[dict] = []
         for stock in self.stocks:
             mine = stock if line == LOSS_LIMIT_LINE_ACCOUNT else (stock.get("by") or {}).get(line) or {}
@@ -87,25 +92,33 @@ def _finite(value: float | None) -> bool:
 
 
 def _split(rows: list[Fill]) -> dict[str, dict[str, float]]:
-    """``{side: {cash, shares}}`` in one stock today: whoever opened the shares owns the trade."""
-    own = {side: {"cash": 0.0, "shares": 0.0} for side in LOSS_LIMIT_SIDES}
+    """``{holder: {cash, shares}}`` in one stock today: whoever opened the shares owns the trade."""
+    own: dict[str, dict[str, float]] = {}
     for fill in sorted(rows, key=lambda f: f.ts):
         size = abs(fill.shares)
         if size <= _EPS:
             continue
-        sign = 1.0 if fill.shares > 0 else -1.0
-        holders = {side: abs(own[side]["shares"]) for side in LOSS_LIMIT_SIDES if own[side]["shares"] * sign < -_EPS}
-        parts = _closing(holders, size, fill.by)
-        left = size - sum(parts.values())
-        if left > _EPS:
-            opener = fill.by if fill.by in LOSS_LIMIT_SIDES else LOSS_LIMIT_LINE_YOU
-            parts[opener] = parts.get(opener, 0.0) + left
-        for side, shares in parts.items():
-            own[side]["shares"] += sign * shares
-            own[side]["cash"] -= sign * shares * fill.price
+        buy = fill.shares > 0
+        sign = 1.0 if buy else -1.0
+        held = {holder: lot["shares"] for holder, lot in own.items() if abs(lot["shares"]) > _EPS}
+        for holder, shares, _closes in _split_fill(held, size, buy, fill.by):
+            lot = own.setdefault(holder, {"cash": 0.0, "shares": 0.0})
+            lot["shares"] += sign * shares
+            lot["cash"] -= sign * shares * fill.price
             if fill.cost is not None:
-                own[side]["cash"] -= fill.cost * shares / size
+                lot["cash"] -= fill.cost * shares / size
     return own
+
+
+def _books(owned: dict[str, dict[str, float]], mark: float) -> tuple[dict[str, float], dict[str, float]]:
+    """``({book: P&L at the mark}, {book: shares})`` from one stock's holders; only the books that traded it."""
+    pnl: dict[str, float] = {}
+    shares: dict[str, float] = {}
+    for holder, lot in owned.items():
+        book = _book_of(holder) or LOSS_LIMIT_LINE_YOU
+        pnl[book] = pnl.get(book, 0.0) + lot["cash"] + lot["shares"] * mark
+        shares[book] = shares.get(book, 0.0) + lot["shares"]
+    return pnl, shares
 
 
 def count(fills: Iterable[Fill], held: Mapping[str, Held]) -> Count:
@@ -114,7 +127,7 @@ def count(fills: Iterable[Fill], held: Mapping[str, Held]) -> Count:
         by_symbol.setdefault(fill.symbol.upper(), []).append(fill)
     out = Count(pnl=0.0)
     total = 0.0
-    sides = {side: 0.0 for side in LOSS_LIMIT_SIDES}
+    books: dict[str, float] = {}
     for symbol in sorted(by_symbol):
         rows = by_symbol[symbol]
         now = held.get(symbol)
@@ -138,26 +151,27 @@ def count(fills: Iterable[Fill], held: Mapping[str, Held]) -> Count:
                              held_before=out.held_before, costs_unknown=out.costs_unknown)
             cash += shares_now * mark
         total += cash
-        owned = _split(rows)
-        split = {side: own["cash"] + own["shares"] * mark for side, own in owned.items()}
-        for side, pnl in split.items():
-            sides[side] += pnl
+        split, book_shares = _books(_split(rows), mark)
+        for book, pnl in split.items():
+            books[book] = books.get(book, 0.0) + pnl
         pnl_cents = _cents(round(cash, 2), split)
-        by = {side: {"pnl": pnl_cents[side],
-                     "shares": round(owned[side]["shares"] if abs(owned[side]["shares"]) > _EPS else 0.0, 6)}
-              for side in LOSS_LIMIT_SIDES}
+        by = {book: {"pnl": pnl_cents[book],
+                     "shares": round(book_shares[book] if abs(book_shares.get(book, 0.0)) > _EPS else 0.0, 6)}
+              for book in LOSS_LIMIT_BOOKS}
         out.stocks.append({"symbol": symbol, "pnl": round(cash, 2), "shares": shares_now, "by": by})
     out.pnl = round(total, 2)
-    out.sides = _cents(out.pnl, sides)
+    out.sides = _cents(out.pnl, books)
     return out
 
 
 def _cents(whole: float, parts: dict[str, float]) -> dict[str, float]:
-    """``parts`` in cents that add up to ``whole`` (already in cents): the last side takes the rounding left over,
-    so You + Bots is always the Account figure, on each stock and in total (PR #1130 review)."""
-    out: dict[str, float] = {}
-    for side in LOSS_LIMIT_SIDES[:-1]:
-        out[side] = round(parts.get(side, 0.0), 2)
-    last = LOSS_LIMIT_SIDES[-1]
-    out[last] = round(whole - sum(out.values()), 2)
+    """Every book's figure in cents, adding up to ``whole`` (already in cents): the last book that traded takes
+    the rounding left over, so the books are always the Account figure, on each stock and in total (PR #1130
+    review). A book that did not trade reads 0."""
+    out = {book: 0.0 for book in LOSS_LIMIT_BOOKS}
+    traded = [book for book in LOSS_LIMIT_BOOKS if book in parts]
+    for book in traded[:-1]:
+        out[book] = round(parts[book], 2) + 0.0
+    if traded:
+        out[traded[-1]] = round(whole - sum(out.values()), 2) + 0.0
     return out

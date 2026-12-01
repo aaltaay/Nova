@@ -185,21 +185,29 @@ def test_a_claude_send_never_goes_anywhere_but_paper():
                                           target_venue="paper")) is None
 
 
-def test_claudes_fills_count_on_the_bots_line():
+def test_claudes_fills_count_on_claudes_own_line():
     from loss_limit.accounts import by_of
 
-    assert by_of({"order_source": "bot", "order_origin": "claude"}) == "bots"
-    assert by_of({"order_source": "flatten", "order_origin": "claude"}) == "bots"
+    assert by_of({"order_source": "bot", "order_origin": "claude"}) == "claude"
+    assert by_of({"order_source": "flatten", "order_origin": "claude"}) == "claude"
 
 
-def test_claudes_lane_is_not_stopped_by_the_shared_paper_line(monkeypatch):
-    """Operator 2026-10-26: Claude's lane has its own -$500; the desk's shared lines do not refuse its Paper buys."""
+def test_the_account_line_stops_claude_too(monkeypatch):
+    """ADR 072 decision 8: the Account line stops everyone, Claude included (ADR 068's exception is gone), and the
+    door asks for Claude's own line with Claude's origin."""
     from loss_limit import gate
 
-    monkeypatch.setattr(gate, "stopped", lambda venue, actor=None: {"text": "Daily loss limit reached on Paper"})
-    assert gate.buy_refusal("BUY", "bot", "paper", origin="claude") is None
+    asked: list = []
+
+    def held(venue, now=None, *, actor):
+        asked.append(actor)
+        return {"text": "Daily loss limit reached on Paper"}
+
+    monkeypatch.setattr(gate, "stopped", held)
+    assert gate.buy_refusal("BUY", "bot", "paper", origin="claude") is not None
     assert gate.buy_refusal("BUY", "manual", "paper") is not None
-    assert gate.buy_refusal("BUY", "bot", "live", origin="claude") is not None   # never a pass anywhere but Paper
+    assert gate.buy_refusal("BUY", "bot", "live", origin="claude") is not None
+    assert asked == ["claude", "you", "claude"]
 
 
 def test_claude_never_unlocks_a_padlock_the_operator_locked():
@@ -332,7 +340,8 @@ def test_an_entry_fills_then_nova_sells_claudes_shares_at_1555(paper):
 
 
 def test_shares_nova_sells_for_claude_leave_claudes_books(paper):
-    """Codex review on PR #1239: the Bots line's Auto sell closes Claude's shares under its own origin."""
+    """Codex review on PR #1239: a loss line's Auto sell closes Claude's shares under its own origin -- since ADR
+    072 Claude's own line's (``loss_limit_claude``)."""
     h = _seat(paper)
     got = paper.client.post("/api/agent/trader/order", headers=h, json={
         "kind": "limit", "symbol": "SMPL", "qty": 100, "entry": 4.25, "stop": 4.00, "target": 4.80, "why": "go"})
@@ -340,11 +349,11 @@ def test_shares_nova_sells_for_claude_leave_claudes_books(paper):
     for row in ledger.working():
         asyncio.run(service.execute(ExecutionCommand(
             operation="cancel", idempotency_key=f"ll-cancel-{row['order_id']}", source="cancel_working",
-            symbol="SMPL", order_id=int(row["order_id"]), target_venue="paper", origin="loss_limit_bots"),
+            symbol="SMPL", order_id=int(row["order_id"]), target_venue="paper", origin="loss_limit_claude"),
             wait_ack=False))
     paper.market.px["SMPL"] = [4.30, 4.29, 4.31]
     sold = asyncio.run(service.execute(ExecutionCommand(
-        operation="place", idempotency_key="ll-sell", source="flatten", origin="loss_limit_bots", symbol="SMPL",
+        operation="place", idempotency_key="ll-sell", source="flatten", origin="loss_limit_claude", symbol="SMPL",
         side="SELL", qty=100.0, order_type="MKT", outside_rth=True, skip_risk=True, target_venue="paper",
         intent="flatten"), wait_ack=False))
     assert sold.ok, sold.error

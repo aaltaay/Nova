@@ -15,8 +15,8 @@ from phone_notify.constants_phone_notify import NOTIFY_BODY_MAX_CHARS, NOTIFY_TZ
 _ET = ZoneInfo(NOTIFY_TZ)
 _VENUE = {"live": "Live", "paper": "Paper", "sim": "Sim"}
 _OWNER = {"you": "You", "claude": "Claude", "brain": "The brain", "earlier_bots": "Earlier bots"}
-_LINE = {"account": "the whole account", "you": "your trades", "bots": "Claude's and the brain's trades",
-         "claude": "Claude's trades", "brain": "the brain's trades"}
+_LINE = {"account": "the whole account", "you": "your trades", "claude": "Claude's trades",
+         "brain": "the brain's trades"}
 _STAGE = {"armed": "armed", "near": "near the trigger", "triggered": "triggered"}
 
 

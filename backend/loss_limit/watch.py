@@ -1,13 +1,14 @@
-"""The daily loss limit's watcher: count every account each second, act once a line holds 10 s (ADR 056, ADR 061).
+"""The daily loss limit's watcher: count every account each second, act once a line holds 10 s (ADR 056, ADR 072).
 
-Each line that is set -- the Account line always, the You and Bots lines when they have dollars --
-has two marks per account: 80% of its limit (Warn me) and the limit itself. A mark is crossed only
+Each line that is set -- the Account line always; the You line, Claude's and the brain's when they have
+dollars -- has two marks per account: 80% of its limit (Warn me) and the limit itself. A mark is crossed only
 when that line's loss stays at or past it for ``LOSS_LIMIT_CONFIRM_SEC`` in a row; one reading back
 under it, or an unknown one, starts the wait again. Each mark acts once per account, line and day:
 
 - 80%: with Warn me, a warning (``warned_at``) the desk turns into a notice and a voice line.
-- the limit: the trip (``tripped_at``) -- No new buys reads it (``loss_limit.gate``: the Account
-  line holds everyone, a side line only its side) and the desk says it -- and with Auto sell, what
+- the limit: the trip (``tripped_at``) -- the door reads it (``loss_limit.gate``: the Account
+  line holds everyone, a side line only its own trader; a trader's line is its day stop) and the desk says
+  it -- and with Auto sell, what
   that line counts open from today is closed (``loss_limit.sell``) and what was sold is written
   beside it (``sold``, ``sell_error``). The trip is saved with ``sell: "pending"`` before any order
   goes out and ``"done"`` once the closes answered, so a sale a restart interrupted is taken up again

@@ -1,9 +1,10 @@
-"""The daily loss limit on the wire: ``GET`` and ``PUT /api/loss-limit`` (ADR 056, ADR 061).
+"""The daily loss limit on the wire: ``GET`` and ``PUT /api/loss-limit`` (ADR 056, ADR 063, ADR 072).
 
 Shape: ``architecture/schema/loss-limit.md``. ``PUT`` saves the setting off the loop, then clears
 today's warnings and trips on every account and line and restarts every 10-second wait, so a raised
 limit, a line turned off or an unchecked No new buys lifts the lock at once and the watcher reads the
-loss afresh.
+loss afresh. Only the operator changes it: a request carrying Claude's seat (``X-Agent-Seat``) or the brain's
+session (``X-Nova-Brain-Session``) is refused, because each AI trader's line is its own day stop.
 """
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ import logging
 import time
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Header, HTTPException, Request
 
 from constants_loss_limit import (
     LOSS_LIMIT_ACCOUNTS,
@@ -22,13 +23,16 @@ from constants_loss_limit import (
     LOSS_LIMIT_MAX_USD,
     LOSS_LIMIT_MIN_USD,
     LOSS_LIMIT_REASON_INVALID,
+    LOSS_LIMIT_SCHEMA_VERSION,
     LOSS_LIMIT_SIDES,
     LOSS_LIMIT_WARN_FRACTION,
 )
+from constants_traders import TRADER_OPERATOR_ONLY
 from loss_limit import gate, settings, state, watch
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["loss-limit"])
+OPERATOR_ONLY_TEXT = "Only you change the loss limits, from Settings > Loss limits."
 
 
 _RECORD = ("warned_at", "warned_loss", "tripped_at", "tripped_loss", "limit_usd", "sell", "sold", "sell_error")
@@ -62,7 +66,7 @@ def view(now: float | None = None) -> dict[str, Any]:
             "lines": {line: _line(account, line, current, rows.get(line, {}), last, ts) for line in LOSS_LIMIT_LINES},
             "no_new_buys": {side: gate.stopped(account, ts, actor=side) for side in LOSS_LIMIT_SIDES},
         }
-    return {"schema_version": 2, "settings": current, "day": day, "until": state.until(ts),
+    return {"schema_version": LOSS_LIMIT_SCHEMA_VERSION, "settings": current, "day": day, "until": state.until(ts),
             "accounts": accounts, "error": error,
             "rules": {"min_usd": LOSS_LIMIT_MIN_USD, "max_usd": LOSS_LIMIT_MAX_USD,
                       "warn_fraction": LOSS_LIMIT_WARN_FRACTION, "confirm_sec": LOSS_LIMIT_CONFIRM_SEC}}
@@ -74,7 +78,11 @@ async def get_loss_limit() -> dict[str, Any]:
 
 
 @router.put("/api/loss-limit")
-async def put_loss_limit(request: Request) -> dict[str, Any]:
+async def put_loss_limit(request: Request, x_agent_seat: str | None = Header(default=None),
+                         x_nova_brain_session: str | None = Header(default=None)) -> dict[str, Any]:
+    if x_agent_seat is not None or x_nova_brain_session is not None:
+        raise HTTPException(status_code=409, detail=OPERATOR_ONLY_TEXT,
+                            headers={"X-Nova-Reason": TRADER_OPERATOR_ONLY})
     try:
         body = await request.json()
     except ValueError as exc:
