@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from fastapi.testclient import TestClient
 
-from agent_desk import commands
+from agent_desk import commands, safety
 from agent_desk.open_in_nova import (
     DESK_NOT_RUNNING_TEXT,
     OpenError,
@@ -326,10 +326,10 @@ def test_a_desk_already_on_sim_is_not_checked_or_switched(calls):
 
 
 def _perform_closed(monkeypatch, *, venue: str, enabled: bool, ready: bool, switch: list, enabled_fn=None):
-    monkeypatch.setattr(
-        "agent_desk.safety.at_stake",
-        lambda current, **_k: {"venue": current, "safe": True, "items": [], "unknown": []},
-    )
+    # The shared check itself (agent_desk.safety), with nothing found wherever it can be read.
+    monkeypatch.setattr("agent_desk.safety.READERS", (("orders", safety._positions_and_orders),))
+    monkeypatch.setattr("diagnostics.restart_check.ibkr", lambda: [])
+    monkeypatch.setattr("diagnostics.restart_check.practice", lambda: [])
     monkeypatch.setattr("ibkr.client.is_enabled", enabled_fn or (lambda: enabled))
     monkeypatch.setattr("ibkr.client.is_ready", lambda: ready)
     return perform(
@@ -347,7 +347,7 @@ def _perform_closed(monkeypatch, *, venue: str, enabled: bool, ready: bool, swit
 
 
 def test_live_ibkr_enabled_without_a_session_refuses_the_switch(monkeypatch):
-    """Gateway down (no session, or not synced yet) is unreadable. Show is not changed here."""
+    """Gateway down (no session, or not synced yet) is unreadable: the check show shares (#1290)."""
     switched: list[bool] = []
     with pytest.raises(OpenError) as refused:
         _perform_closed(monkeypatch, venue="live", enabled=True, ready=False, switch=switched)
