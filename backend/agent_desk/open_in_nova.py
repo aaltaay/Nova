@@ -388,31 +388,10 @@ def _venue() -> str:
 
 
 def _stake(current: str) -> dict[str, Any]:
-    """Show's at-stake check, plus a live IBKR session that has not answered.
-
-    ``POST /api/agent/show`` still treats a missing IBKR session as nothing at stake
-    (``restart_check.ibkr`` returns []). This venue switch does not.
-    """
+    """Show's at-stake check. On Live it reads an IBKR session that is not ready as unreadable (#1290)."""
     from agent_desk.safety import at_stake
 
-    report = at_stake(current, switching=True, reloading=False)
-    if current != "live" or not _live_ibkr_unreadable():
-        return report
-    unknown = [*(report.get("unknown") or []), {"kind": "orders", "error": "IBKR enabled but no session"}]
-    return {**report, "unknown": unknown, "safe": False}
-
-
-def _live_ibkr_unreadable() -> bool:
-    """IBKR is enabled and the session is not ready. Disabled in config is readable."""
-    from ibkr import client
-
-    try:
-        if not client.is_enabled():
-            return False
-        return not client.is_ready()
-    except Exception:
-        logger.exception("open in nova: could not read the IBKR session")
-        return True
+    return at_stake(current, switching=True, reloading=False)
 
 
 def _on_file(day: str) -> bool:
