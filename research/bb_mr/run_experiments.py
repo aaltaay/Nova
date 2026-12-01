@@ -42,6 +42,7 @@ from research.bb_mr.config import (
     StrategyParams,
     baseline_configs,
     grid_96_configs,
+    repo_relative,
 )
 from research.bb_mr.fast_loader import SliceCache
 from research.bb_mr.nbbo_validator import run_nbbo_validation_sample
@@ -600,7 +601,7 @@ def main() -> int:
 
     print("Step 7/7: Generating diagnostic charts and writing `all_experiments.json`...", flush=True)
     plot_files = generate_all_plots(all_results, PLOTS_DIR)
-    all_results["generated_plots"] = plot_files
+    all_results["generated_plots"] = repo_relative(plot_files)
 
     # Strip bulk `_ledgers` from `all_experiments.json` (ledgers are already saved as CSVs in `results/ledgers/`)
     for u in ("liquid_reference", "morning_active"):

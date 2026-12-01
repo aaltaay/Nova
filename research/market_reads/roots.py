@@ -10,6 +10,7 @@ variables the recorder and ``backend/paths.py`` read.
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 from market_reads import REPO
@@ -45,15 +46,16 @@ def sim_capture() -> Path:
 
 
 def _main_checkout() -> Path:
-    """The checkout this worktree was cut from (this one when it is not a worktree): the desk's own cache lives there."""
-    marker = REPO / ".git"
+    """The checkout this worktree was cut from (this one when it is not a worktree): the desk's own cache lives
+    there. The lookup is ``research/catalysts/cat_config.checkouts`` -- one copy (#1265)."""
+    catalysts = str(REPO / "research" / "catalysts")
+    if catalysts not in sys.path:
+        sys.path.append(catalysts)   # last: only cat_config is wanted from there, nothing it could shadow
+    from cat_config import checkouts
     try:
-        if marker.is_file():
-            gitdir = marker.read_text(encoding="utf-8").strip().removeprefix("gitdir:").strip()
-            return Path(gitdir).parents[2]
+        return checkouts(REPO)[-1]
     except (OSError, IndexError):
-        pass
-    return REPO
+        return REPO
 
 
 def cache_candidates() -> list[Path]:

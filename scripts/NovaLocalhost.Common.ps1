@@ -14,7 +14,8 @@
 #>
 $ErrorActionPreference = 'Continue'
 
-$script:NovaRepo = if ($env:NOVA_REPO) { $env:NOVA_REPO } else { 'C:\Users\aalta\github\Nova' }
+# The checkout this script sits in (scripts\ is one level below the root), unless NOVA_REPO names another.
+$script:NovaRepo = if ($env:NOVA_REPO) { $env:NOVA_REPO } else { Split-Path -Parent $PSScriptRoot }
 $script:NovaApiPort = 8000
 $script:NovaVitePort = 5173
 $script:NovaCaptureRoot = if ($env:NOVA_SIM_CAPTURE_DIR) { $env:NOVA_SIM_CAPTURE_DIR } else { 'F:\Nova\sim_capture' }
