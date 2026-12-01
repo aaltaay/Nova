@@ -189,6 +189,46 @@ def test_at_stake_reads_the_venue_left_and_the_sim_account_and_a_failed_check_is
     assert sim["safe"] is False
 
 
+class _EmptyIb:
+    def isConnected(self):
+        return True
+
+    def positions(self):
+        return []
+
+    def openTrades(self):
+        return []
+
+
+def _ibkr_session(monkeypatch, *, enabled: bool, state: str, ib=None):
+    """IBKR as this process would hold it: enabled or not, the session in ``state``, ``ib`` the socket."""
+    from ibkr import client, session_state
+
+    monkeypatch.setattr(client, "is_enabled", lambda: enabled)
+    monkeypatch.setattr(client, "_ib", ib)
+    monkeypatch.setattr(session_state, "_state", state)
+    monkeypatch.setattr(safety, "READERS", (("orders", safety._positions_and_orders),))
+
+
+@pytest.mark.parametrize("state", ["disconnected", "connecting", "synchronizing", "degraded"])
+def test_on_live_an_ibkr_session_that_is_not_ready_is_a_check_that_cannot_be_read(monkeypatch, state):
+    """#1290: a down Gateway is not "nothing at stake" -- IBKR may hold positions and orders Nova cannot see."""
+    _ibkr_session(monkeypatch, enabled=True, state=state, ib=_EmptyIb() if state != "disconnected" else None)
+    live = safety.at_stake("live")
+    assert live["safe"] is False and live["items"] == []
+    assert [u["kind"] for u in live["unknown"]] == ["orders"]
+    assert state in live["unknown"][0]["error"] and "cannot be read" in live["unknown"][0]["error"]
+    assert safety.at_stake("paper", readers=())["safe"] is True                    # Paper's ledger is Nova's own
+    assert safety.at_stake("sim")["safe"] is True                                  # nothing is left on the Sim
+
+
+def test_on_live_ibkr_off_in_config_or_a_ready_session_with_nothing_open_is_safe(monkeypatch):
+    _ibkr_session(monkeypatch, enabled=False, state="disconnected")
+    assert safety.at_stake("live") == {"venue": "live", "safe": True, "items": [], "unknown": []}
+    _ibkr_session(monkeypatch, enabled=True, state="ready", ib=_EmptyIb())
+    assert safety.at_stake("live")["safe"] is True
+
+
 # ── The dictionary ────────────────────────────────────────────────────────────────────────────────
 
 def test_the_dictionary_keeps_the_operators_entries_beside_the_seeds(tmp_path):
@@ -288,6 +328,32 @@ def test_a_show_is_refused_off_file_with_no_desk_and_while_something_is_at_stake
     assert "Paper position AAPL 100" in stake.json()["detail"]["error"]
     agreed = client.post("/api/agent/show", json={"symbol": "MSGY", "date": DAY, "confirm": True}, headers=desk)
     assert agreed.status_code == 202 and agreed.json()["command"]["plan"]["switch_venue"] is True
+
+
+def test_a_show_on_live_with_the_gateway_down_says_what_is_unknown_and_waits_for_confirm(desk, monkeypatch):
+    """#1290: the show must not move a Live desk to the Sim unasked while IBKR's account cannot be read."""
+    import sim.mode as sim_mode
+
+    monkeypatch.setattr(sim_mode, "venue", lambda: "live")
+    _ibkr_session(monkeypatch, enabled=True, state="connecting", ib=None)
+    held = client.post("/api/agent/show", json={"symbol": "MSGY", "date": DAY}, headers=desk)
+    assert held.status_code == 409 and held.json()["detail"]["reason"] == "AGENT_AT_STAKE"
+    detail = held.json()["detail"]
+    assert detail["at_stake"]["safe"] is False and detail["at_stake"]["unknown"][0]["kind"] == "orders"
+    assert "IBKR" in detail["error"] and "cannot be read" in detail["error"]
+    assert "nothing" not in detail["error"].lower()
+    assert client.get("/api/agent/commands").json()["commands"] == []              # nothing was queued
+    agreed = client.post("/api/agent/show", json={"symbol": "MSGY", "date": DAY, "confirm": True}, headers=desk)
+    assert agreed.status_code == 202 and agreed.json()["command"]["plan"]["switch_venue"] is True
+
+
+def test_a_show_on_live_with_ibkr_off_in_config_goes_through(desk, monkeypatch):
+    import sim.mode as sim_mode
+
+    monkeypatch.setattr(sim_mode, "venue", lambda: "live")
+    _ibkr_session(monkeypatch, enabled=False, state="disconnected")
+    sent = client.post("/api/agent/show", json={"symbol": "MSGY", "date": DAY}, headers=desk)
+    assert sent.status_code == 202 and sent.json()["command"]["plan"]["switch_venue"] is True
 
 
 def test_nobody_listening_is_refused_and_a_move_needs_a_loaded_window(key, fresh_board, monkeypatch):

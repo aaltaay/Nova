@@ -186,7 +186,9 @@ def _stake_check(*, switching: bool, reloading: bool, confirm: bool) -> None:
     stake = at_stake(current, switching=switching, reloading=reloading)
     if stake["safe"] or confirm:
         return
-    names = "; ".join(i["text"] for i in stake["items"]) or "a check could not be read"
+    parts = [i["text"] for i in stake["items"]]
+    parts += [f"a check could not be read ({u['kind']}: {u['error']})" for u in stake["unknown"]]
+    names = "; ".join(parts) or "a check could not be read"
     what = (f"the desk is on {current.capitalize()} -- a venue change disarms"
             if switching and current != "sim" else "the Sim is loaded")
     raise _refuse(

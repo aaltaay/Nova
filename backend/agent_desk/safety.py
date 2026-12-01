@@ -5,6 +5,10 @@ leave, a position, a working order or an armed desk is at stake -- a venue chang
 switch, the bot's trade and Nova's stock modes retired with the bots, ADR 072.) Loading another Sim window starts
 the Sim's scratch account over, so its positions and working orders are at stake too. Memory reads only, as ``diagnostics/restart_check`` does; a check that cannot be read
 is at stake.
+
+On Live, IBKR on with no ready session (Gateway down, connecting, syncing, degraded) is such a check (#1290):
+IBKR may hold positions and working orders this process cannot see. ``restart_check.ibkr`` answers ``[]`` then,
+which is right for a restart (nothing here changes) and wrong for leaving the venue.
 """
 from __future__ import annotations
 
@@ -23,8 +27,25 @@ def _item(kind: str, text: str, venue: str | None, symbol: str | None = None) ->
     return {"kind": kind, "venue": venue, "symbol": symbol, "text": text}
 
 
+class Unreadable(Exception):
+    """A check with no answer to give. Its words go on the wire as they are."""
+
+
+def _live_session_ready() -> None:
+    """Raises ``Unreadable`` when IBKR is on and its session is not ready. Off in config is readable: no account."""
+    from ibkr import client, session_state
+
+    if not client.is_enabled() or client.is_ready():
+        return
+    raise Unreadable(
+        f"IBKR is on but its session is not ready ({session_state.state()}): "
+        "Live's positions and working orders cannot be read"
+    )
+
+
 def _positions_and_orders(venue: str) -> list[Item]:
     if venue == "live":
+        _live_session_ready()
         return [dict(i, venue="live") for i in restart_check.ibkr()]
     if venue == "paper":
         return [i for i in restart_check.practice() if i.get("venue") == "paper"]
@@ -61,6 +82,9 @@ def _read(venue: str, readers: tuple[tuple[str, Callable[[str], list[Item]]], ..
     for kind, read in readers:
         try:
             items.extend(read(venue))
+        except Unreadable as exc:
+            logger.info("agent desk: %s on %s has no answer: %s", kind, venue, exc)
+            unknown.append({"kind": kind, "error": str(exc)})
         except Exception as exc:  # a check that cannot be read is at stake, never "nothing there"
             logger.warning("agent desk: could not check %s on %s: %s", kind, venue, exc, exc_info=True)
             unknown.append({"kind": kind, "error": f"{type(exc).__name__}: {exc}"})
