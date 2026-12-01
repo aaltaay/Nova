@@ -33,8 +33,8 @@ from execution.store_schema import file_key
 
 _lock = threading.Lock()
 _generation = 0
-# ((generation, since_ts, ledger file identity), {SYMBOL: dollars}) or None.
-_commissions: tuple[tuple, dict[str, float]] | None = None
+# ((generation, since_ts, ledger file identity), {SYMBOL: dollars, or None when a fill's is unknown}) or None.
+_commissions: tuple[tuple, dict[str, float | None]] | None = None
 
 
 def current() -> int:
@@ -60,8 +60,8 @@ def commit(conn: sqlite3.Connection) -> None:
 def session_commissions(
     since_ts: float,
     ledger_path: Path,
-    compute: Callable[[], dict[str, float]],
-) -> dict[str, float]:
+    compute: Callable[[], dict[str, float | None]],
+) -> dict[str, float | None]:
     """``compute()`` once per ledger generation, session start and ledger file.
 
     Returns a copy; the kept value is never handed out. A ledger file that does

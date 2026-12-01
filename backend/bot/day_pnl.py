@@ -99,23 +99,44 @@ def _read_ok() -> None:
                     _clock() - float(released["since"]))
 
 
-def _read_commissions() -> tuple[float | None, str | None]:
-    """``(total, None)``, or ``(None, error)`` when the execution ledger cannot be read."""
+def _read_session() -> tuple[float | None, list[str], str | None]:
+    """``(total, symbols missing a report, error)`` for this session's commissions.
+
+    Three answers, never mixed (#810): the ledger cannot be read -> ``(None, [], error)`` and the
+    hold; it reads but a fill's report is missing -> ``(None, [symbols], None)``, no hold (the
+    ledger is fine; the total is unknown, never the sum of the fills that reported); every fill
+    reported -> ``(total, [], None)``.
+    """
     try:
         from execution.closed_blotter import session_start_ts
         from execution.store_facts import session_commission_by_symbol
 
         totals = session_commission_by_symbol(since_ts=session_start_ts())
-        total = abs(sum(float(v) for v in totals.values()))
+        missing = sorted(symbol for symbol, value in totals.items() if value is None)
+        total = None if missing else abs(sum(float(v) for v in totals.values()))
     except Exception as exc:
-        return None, _read_failed(exc)
+        return None, [], _read_failed(exc)
     _read_ok()
-    return total, None
+    return total, missing, None
+
+
+def _read_commissions() -> tuple[float | None, str | None]:
+    """``(total, None)``; ``(None, error)`` when the execution ledger cannot be read; ``(None, None)``
+    when it reads but a fill's commission report is missing (``commission_reports_missing``)."""
+    total, _missing, error = _read_session()
+    return total, error
 
 
 def session_commission_total() -> float | None:
-    """The session's commission dollars; None (logged, entries held) when they cannot be read."""
+    """The session's commission dollars; None when they cannot be read (logged, entries held) or
+    when a fill's report is missing (no hold)."""
     return _read_commissions()[0]
+
+
+def commission_reports_missing() -> list[str]:
+    """The symbols with a fill this session whose commission IBKR has not reported; [] when none,
+    and [] when the ledger cannot be read (that is ``commissions_error``, not a missing report)."""
+    return _read_session()[1]
 
 
 def commission_hold(venue: str | None = None) -> dict[str, Any] | None:
@@ -200,6 +221,7 @@ def read_account_day_pnl() -> tuple[float | None, dict[str, Any]]:
     meter: dict[str, Any] = {"venue": venue, "compared": True, "note": None, "error": None,
                              "commissions": None, "commissions_in_figure": True,
                              "commissions_unknown": False, "commissions_error": None,
+                             "commissions_unreported": [],
                              "fallback": False, "fallback_reason": None, "reset_time": None,
                              "reset_semantics": None, "daily_pnl_updated_at": None}
     if replay:
@@ -230,7 +252,7 @@ def read_account_day_pnl() -> tuple[float | None, dict[str, Any]]:
     fallback = pnl is None
     if fallback:
         pnl = _ibkr_day(summary)
-    commissions, error = _read_commissions()    # the #564 hold reads them; they are never subtracted
+    commissions, missing, error = _read_session()    # the #564 hold reads them; they are never subtracted
     out = {**meter, "source": "account_summary" if fallback else "ibkr_daily_pnl",
            "day_pnl": pnl, "compares": LIVE_FALLBACK_COMPARES if fallback else LIVE_COMPARES,
            "fallback": fallback, "fallback_reason": daily.get("error") or (
@@ -239,7 +261,7 @@ def read_account_day_pnl() -> tuple[float | None, dict[str, Any]]:
            "daily_pnl_updated_at": None if fallback else daily.get("updated_at"),
            "summary_error": summary_error,
            "commissions": commissions, "commissions_unknown": commissions is None,
-           "commissions_error": error}
+           "commissions_error": error, "commissions_unreported": missing}
     if pnl is None:
         out["source"] = "error" if summary_error else "account_summary"
         out["error"] = summary_error or ("IBKR's account summary has no realized or unrealized P&L yet"
