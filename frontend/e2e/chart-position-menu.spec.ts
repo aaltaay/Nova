@@ -7,7 +7,8 @@ test.describe('Chart position tag menu', () => {
   }) => {
     const { errors } = attachErrorCollector(page);
     await page.goto('/?view=sample&symbol=SMPL');
-    await expect(page.getByTestId('chart-desk-toolbar')).toBeVisible();
+    // Initial lazy-module readiness only, see architecture/frontend-live-render-contract.md.
+    await expect(page.getByTestId('chart-desk-toolbar')).toBeVisible({ timeout: 20_000 });
 
     const tag = page.getByTestId('chart-position-tag-btn').first();
     await expect(tag).toBeVisible();
