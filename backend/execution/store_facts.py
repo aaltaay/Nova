@@ -112,11 +112,16 @@ def list_session_placed(*, since_ts: float, limit: int = 300) -> list[dict]:
         conn.close()
 
 
-def session_commission_by_symbol(*, since_ts: float) -> dict[str, float]:
-    """Sum real CommissionReport dollars per symbol this session. Never invent.
+def session_commission_by_symbol(*, since_ts: float) -> dict[str, float | None]:
+    """Real CommissionReport dollars per symbol this session. Never invent.
+
+    A symbol's value is the sum only when every one of its filled rows has a report. One filled
+    row whose commission is unknown (NULL: the report has not arrived, or never will) makes the
+    symbol's value None -- unknown, never the sum of the rows that did report (#810). A symbol
+    with no fill this session is absent.
 
     The account / positions polls and the Live commission hold ask every second on
-    the HTTP loop, so the sum is kept in memory until the next write to the
+    the HTTP loop, so the answer is kept in memory until the next write to the
     ledger, another session start or another ledger file -- exact, no TTL
     (#554, ``execution.ledger_generation``).
     """
@@ -125,17 +130,10 @@ def session_commission_by_symbol(*, since_ts: float) -> dict[str, float]:
     )
 
 
-def _sum_session_commissions(since_ts: float) -> dict[str, float]:
+def _sum_session_commissions(since_ts: float) -> dict[str, float | None]:
     totals: dict[str, float] = {}
+    unknown: set[str] = set()
     for row in list_session_placed(since_ts=since_ts, limit=500):
-        try:
-            value = float(row.get("commission"))
-        except (TypeError, ValueError):
-            continue
-        if value == 0.0 and row.get("commission") is None:
-            continue
-        if row.get("commission") is None:
-            continue
         try:
             filled = float(row.get("filled_qty") or 0)
         except (TypeError, ValueError):
@@ -145,8 +143,17 @@ def _sum_session_commissions(since_ts: float) -> dict[str, float]:
         symbol = str(row.get("symbol") or "").strip().upper()
         if not symbol:
             continue
+        try:
+            value = float(row.get("commission"))
+        except (TypeError, ValueError):
+            # NULL, or a value that is no number: this fill's commission is unknown.
+            unknown.add(symbol)
+            continue
         totals[symbol] = totals.get(symbol, 0.0) + value
-    return totals
+    out: dict[str, float | None] = dict(totals)
+    for symbol in unknown:
+        out[symbol] = None
+    return out
 
 
 _PLACE_OPS = ("place", "bracket")

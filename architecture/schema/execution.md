@@ -512,6 +512,15 @@ ib_async's bracket helper), closed on Nova's Live path. Every reason code below 
   (`CommissionReport.execId` equals the execution's); before then a row's `commission` is null, never the
   0.0 ib_async pre-fills. A read-back fill whose report can never reach Nova (no order for it in the session)
   makes the ledger `commission` NULL: unknown.
+  **A position's session commission is whole or unknown, never part (#810).** A position row's
+  `commission: number | null` (owners `execution/store_facts.session_commission_by_symbol`,
+  `ibkr/position_commission.py`) is the sum of the symbol's reports this session only when every one of its
+  filled place / bracket rows that reached a closed broker state has a report -- a cancelled order's partial
+  fill included; a row with no fill never counts. One such fill with a NULL commission makes it `null`. `null`
+  therefore means no fill this session, a report still missing, or an unreadable ledger; a reported `0` stays
+  `0`; the desk draws `null` as a dash. A report that arrives late completes the sum on the next read, and one
+  turned back to unknown makes it `null` again (the kept read follows the ledger generation, #554). The day P&L
+  meter reads the same answer (`architecture/schema/bot.md`).
 - **Closure notices.** Error 10148 (a cancel of an order already closed) and Error 201 naming the OCA group
   never latch as an order's hard error. A Live place closed with one reads `cancelled`, receipt `ok: true`.
   A cancel answered 10148 `state: Filled` is receipt `ok: true`, `reason_code: CANCEL_TOO_LATE`,

@@ -93,10 +93,14 @@ already include commissions (TWS Users' Guide, Profit and Loss) -- until
 ledger's `DayPnL`; on a replay desk nothing (a replay's P&L is not today's).
 `GET /api/bot/pnl`'s meter says which: `{compares, source, venue, compared,
 note, error, day_pnl, commissions, commissions_in_figure, commissions_unknown,
-commissions_error, fallback, fallback_reason, reset_semantics, reset_time,
+commissions_error, commissions_unreported, fallback, fallback_reason, reset_semantics, reset_time,
 daily_pnl_updated_at, ...}`. The fallback and its limitation are visible; no
 session commission is subtracted again. A commission read failure still holds
-new Live bot entries without invalidating the known P&L. Practice day boundaries
+new Live bot entries without invalidating the known P&L. `commissions` is the whole
+session total or null, never part (#810): a ledger that cannot be read gives null with
+`commissions_error` set (and the hold); a fill whose report is missing gives null with
+`commissions_error: null` and its symbols in `commissions_unreported: string[]` (no hold);
+`commissions_unknown` is true in both. Practice day boundaries
 and trading authorization are unchanged.
 Proposals are accepted at Eyes and Strategy. **Every gate is drawn with its
 reason** (owner `bot/gates.py`): `gates: [{id, ok, stage: "activate" | "fire",

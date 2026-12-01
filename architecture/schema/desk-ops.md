@@ -475,6 +475,23 @@ script under `scripts/`:
   a "no" is believed only after a connection to `127.0.0.1` and `::1` (400 ms
   each, nothing sent) also fails. No other script decides a port is closed from
   the listing; `Stop-NovaPorts.ps1` reads it only to find the owning process.
+  *When the listing is empty and the port still accepts a connection (#1304,
+  2026-11-10: Reload backend answered "the same instance is still answering"
+  because the stop script had printed "nothing listening" and stopped
+  nothing),* `Stop-NovaPorts.ps1` asks the API port (`-ApiPort`, default 8000)
+  who it is: `/livez`, then `/api/health`, 3 s each. It stops the `pid` that
+  answer names, and first its `parent_pid` when that command line is Nova's
+  (`py.exe run_api.py`, uvicorn's reloader), under the same ownership check as
+  a listed process: a readable command line that is not Nova's is never
+  stopped. Its output names the proof (`Windows lists no listener, but the API
+  answers /livez as PID ...`). Any other port is never asked (the Vite port
+  forwards `/api` to the API, so its answer would name the wrong process). The
+  script exits 1, with the reason as its last line, when a port is open and
+  unlisted and nothing names its process, or when a port still answers after
+  its process was stopped (on the API port a different `pid` answering is a
+  new API, not a failure); a port left to a process that is not Nova's exits 0
+  as before. The Vite dev server's reload refuses with that line
+  (`scriptFailure`) before it starts a second API.
   `morning-check.log` says which proof passed: `gateway_port 4001 listening` or
   `gateway_port 4001 accepts a connection (Windows does not list it)`.
 - *A daily trigger is local time with no UTC offset.*

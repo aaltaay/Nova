@@ -9,8 +9,24 @@ import {
   isLockStale,
   LOCK_PATH,
   releaseLock,
+  scriptFailure,
   startRefusal,
 } from './vite-nova-start-api';
+
+describe('scriptFailure', () => {
+  it('carries the reason the stop script gave, not only its exit code (#1304)', () => {
+    const said =
+      'Nova: port 8000 -- Windows lists no listener, but the API answers /livez as PID 41 (parent 7)\r\n' +
+      'Nova: port 8000 STILL answers after stopping PID 41 -- the old process is still serving. Close it by hand.\r\n\r\n';
+    expect(scriptFailure('scripts/Stop-NovaPorts.ps1', 1, said)).toBe(
+      'scripts/Stop-NovaPorts.ps1 exited 1: Nova: port 8000 STILL answers after stopping PID 41 -- the old process is still serving. Close it by hand.',
+    );
+  });
+
+  it('is the exit code alone when the script said nothing', () => {
+    expect(scriptFailure('scripts/Stop-NovaPorts.ps1', 1, ' \r\n')).toBe('scripts/Stop-NovaPorts.ps1 exited 1');
+  });
+});
 
 const TEST_LOCK_PATH = path.join(
   os.tmpdir(),

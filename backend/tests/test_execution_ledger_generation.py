@@ -47,7 +47,7 @@ def stable_identity(monkeypatch):
     monkeypatch.setattr(ledger_generation, "file_key", lambda path: (str(path), "born"))
 
 
-def _read(since_ts: float = 0.0) -> dict[str, float]:
+def _read(since_ts: float = 0.0) -> dict[str, float | None]:
     return store_facts.session_commission_by_symbol(since_ts=since_ts)
 
 
@@ -213,7 +213,7 @@ def test_update_stages_closing_a_row_is_read_next(stable_identity):
 
 def test_a_commission_report_is_read_next(stable_identity):
     eid = _place("facts-1", status="filled", commission=None)
-    assert _read() == {}
+    assert _read() == {"IVF": None}  # filled, no report yet: unknown (#810)
     store_facts.record_broker_facts(eid, commission=1.25)
     assert _read() == {"IVF": 1.25}
     store_facts.record_broker_facts(eid, commission=2.5)
@@ -246,7 +246,7 @@ def test_a_late_fill_is_read_next(stable_identity):
 def test_a_write_on_the_persist_worker_thread_is_read_next(stable_identity):
     """IB-callback writes land on ``execution.persist_queue``'s thread."""
     eid = _place("thread-1", status="filled", commission=None)
-    assert _read() == {}
+    assert _read() == {"IVF": None}
     worker = threading.Thread(
         target=store_facts.record_broker_facts, args=(eid,), kwargs={"commission": 0.35},
     )
