@@ -235,7 +235,8 @@
         1079,
         1129,
         1233,
-        1244
+        1244,
+        1279
       ],
       "done": [
         "A full pytest run writes nothing to backend/logs/blast.log.",
@@ -380,6 +381,18 @@
             "backend/tests/priority_guard.py",
             "backend/tests/test_pytest_priority_guard.py"
           ]
+        },
+        {
+          "title": "test(e2e): chart-position-menu waits for the sample desk's first chart like the other chart specs",
+          "issues": [
+            1279
+          ],
+          "note": "Passes alone and with one worker (CI). With several local workers on a fresh Vite server its first wait for chart-desk-toolbar uses the default 5 s and times out: 4 of 4 rounds at --workers=7 on master ecd36f41. The sample desk's chart is the slowest first load, and every other chart spec gives that first wait 20 s. Give this spec the same first wait, or warm the dev server once before the specs; check the other ?view=sample specs for the same default so the class is fixed at once. Done: the issue's three-spec run passes at --workers=7 and still passes at --workers=1. Never weaken an assertion and never add a retry to hide it. Overlaps the #504 batch, which reserves all of frontend/e2e/.",
+          "gated": false,
+          "touches": [
+            "frontend/e2e/chart-position-menu.spec.ts",
+            "frontend/playwright.config.ts"
+          ]
         }
       ]
     },
@@ -398,7 +411,8 @@
         367,
         369,
         762,
-        1099
+        1099,
+        1266
       ],
       "done": [
         "Actions-merged ready PRs start the installer workflow and full verification on the released commit.",
@@ -533,6 +547,22 @@
             "knowledge/backlog-packages.json",
             "tools/stranded_commits.py",
             "tools/test_stranded_commits.py"
+          ]
+        },
+        {
+          "title": "ci(security): Semgrep's full scan on master is red only for a real finding",
+          "issues": [
+            1266
+          ],
+          "note": "The full Semgrep scan on master has failed since 2026-10-30 on rules that changed under unchanged code. The workflow stays green only through continue-on-error, so a real new finding would hide behind a scan that is always red. The pinned semgrep-action@v1 runs Semgrep 1.36.0, which Semgrep no longer supports. On 2026-11-21 it reported 7 blocking findings (the issue's two sha1 ones went with the bots' retirement, ADR 072): 5 logger-credential-leak in backend/alerts/telegram.py, where every call already passes the token through _redact_token, and 2 dangerous-subprocess-use-tainted-env-args in test code. Move security-scans.yml to the supported `semgrep ci` form with the version and ruleset written in the workflow, annotate each false positive with `# nosemgrep: <rule-id>` and a one-line reason, and prove a green full scan by workflow_dispatch on the branch before the PR. Never switch a rule off for the whole repo to get to green. Semgrep stays advisory: it is not one of the four release checks. Overlaps the #504 and #825 batches (both reserve tools/) and the #828 batch (backend/ and security/).",
+          "gated": false,
+          "touches": [
+            ".github/workflows/security-scans.yml",
+            "backend/alerts/telegram.py",
+            "tools/test_nova_chart_mcp.py",
+            "tools/test_pre_push_hook.py",
+            "security/SOURCE-PINS.md",
+            "security/tooling.md"
           ]
         }
       ]
@@ -882,7 +912,8 @@
         764,
         766,
         1090,
-        1091
+        1091,
+        1278
       ],
       "done": [
         "The deployment and Gateway recovery scope on #331 is verified complete, with issue evidence retained.",
@@ -1197,6 +1228,22 @@
             "frontend/src/utils/deskTradingDay.ts",
             "architecture/schema/loss-limit.md"
           ]
+        },
+        {
+          "title": "fix(positions): two traders' chart words do not overlap, and the Side note is not cut off",
+          "issues": [
+            1278
+          ],
+          "note": "Display only: no number is wrong and no order path is touched. (1) Two traders holding one stock at averages a few cents apart (Claude and the brain, ADR 072) draw their chart words on top of each other: ChartTradersPositions (ChartBotsPositions when the issue was filed) places each line's words alone. Stagger the words when two lines sit within a row's height, or say both on one line; the lines and the axis labels stay as they are. (2) The Positions table's Side note on a short is cut off at the column's fixed 7.5rem (orderSide.css): widen the column, or drop the note where it cannot fit, since its hover tip already says it in full. Done: a render test with two traders at nearby averages shows no overlapping words, and the Side cell measures scrollWidth <= clientWidth at dock widths 1468, 1200 and 900 px, with before and after renders in the PR. Fix any sibling cell that shares the width in the same PR. Overlaps the #775 batch (frontend/src/ibkr/) and the gated #1014 batch (frontend/src/chart/).",
+          "gated": false,
+          "touches": [
+            "frontend/src/chart/ChartTradersPositions.tsx",
+            "frontend/src/chart/ChartTradersPositions.test.tsx",
+            "frontend/src/chart/useChartPositionTagLayout.ts",
+            "frontend/src/chart/chartPositionTag.css",
+            "frontend/src/ibkr/OrderSideCell.tsx",
+            "frontend/src/ibkr/orderSide.css"
+          ]
         }
       ]
     },
@@ -1258,7 +1305,8 @@
       "objective": "Operator-requested restarts start the checkout immediately under an OS-held single-instance lock; previous-boot execution rows reconcile only against their own venue without waiting on an unrelated Gateway.",
       "issues": [
         653,
-        713
+        713,
+        1304
       ],
       "done": [
         "Concurrent starts from different checkout/cache roots or bundled-engine data roots cannot both acquire one shared per-user guard; process death releases it, including with malformed diagnostic metadata.",
@@ -1301,6 +1349,22 @@
             "backend/api_lock_handle.py",
             "backend/tests/test_api_instance_lock.py",
             "architecture/decisions/038-installed-backend-ownership.md"
+          ]
+        },
+        {
+          "title": "fix(startup): Reload backend stops the API that still answers when Windows lists no listener",
+          "issues": [
+            1304
+          ],
+          "note": "On 2026-11-10 POST /__nova/start-api answered 500 'the same instance is still answering' and the old backend kept serving start-time code. Stop-NovaPorts.ps1 finds the process to stop only from Get-NetTCPConnection -State Listen, which returned nothing while the API was listening and answering, so it printed 'nothing listening', stopped nothing, and the new API could not bind. desk-ops.md already says no script decides a port is closed from the listing alone (NovaPortProbe.ps1, #14); this script still does when it looks for the owner. When the listing is empty but the port accepts a connection or /api/health answers, stop the pid health reports, or the process whose command line is run_api.py, under today's ownership check, and say which proof found it. Done: a regression covers the empty-listing fallback and a reload on that path ends with a new instance_id. Never stop a process whose command line is readable and is not Nova's. Overlaps the #828 batch (desk-ops.md), the #712 batch (backend/tests/) and the gated #14, #833 (scripts/) and #612 (frontend/scripts/) batches.",
+          "gated": false,
+          "touches": [
+            "scripts/Stop-NovaPorts.ps1",
+            "scripts/NovaPortProbe.ps1",
+            "frontend/scripts/vite-nova-start-api.ts",
+            "frontend/scripts/vite-nova-start-api.test.ts",
+            "backend/tests/test_port_probe_and_task_times.py",
+            "architecture/schema/desk-ops.md"
           ]
         }
       ]
@@ -1405,7 +1469,7 @@
       "slug": "live-feed-honesty",
       "title": "14 - The desk states when required market data is absent",
       "readiness": "ready-now",
-      "gate": "#913 needs the missing-book lock policy. #922's suspected tape-line leak remains evidence-driven, never asserted from a depth analogue.",
+      "gate": "#913 needs the missing-book lock policy. #922's suspected tape-line leak remains evidence-driven, never asserted from a depth analogue. #1298 needs the operator's go for a packet capture on the desk PC at an open. #1264's alerts in the first 30 s after 04:00 ET need the operator's choice of day.",
       "objective": "A live-looking heartbeat is not a market book or tape. Feed ownership, recovery and order-view checks use explicit source state and say when IBKR has not answered.",
       "issues": [
         525,
@@ -1415,7 +1479,12 @@
         891,
         913,
         922,
-        923
+        923,
+        1333,
+        1264,
+        1299,
+        1317,
+        1298
       ],
       "done": [
         "A subscribed ladder without a first book reports missing data and applies the operator's selected order lock while protective operations stay available.",
@@ -1501,6 +1570,87 @@
             "scripts/Start-NovaDaily.ps1",
             "docs/live-desk-sync.md",
             "backend/winapi/processes.py"
+          ]
+        },
+        {
+          "title": "fix(lanes): a pane that woke before its lane frame arrived asks for your lane once",
+          "issues": [
+            1333
+          ],
+          "note": "Suspected, never seen to fail (traced from the operator's 2026-11-17 report). When the phone wakes, its backoff reconnects with front=0 in the same second the page becomes visible. If the desk moved your lane to another stock meanwhile, visibilitychange fires before the lane frame arrives, LaneWait.wake() finds nothing waiting, and the pane then waits under plain words a tap cannot act on, until the operator leaves Trade and comes back. Reproduce first in useIbkrDepthLane.test.tsx: reconnect with front=0 while hidden, then visible, then the lane frame. One shape is on the issue: LaneWait.wait() remembers that the refused socket was asked with front=0 and that the document became visible after it was asked, and asks once with front=1. Keep ADR 071 amendment 8: a pane that is simply in front never asks by itself, so two windows in front cannot pass your lane to and fro; pin that case with a test too. Level 2 and Time & Sales come back together. Overlaps the #775 batch, which reserves frontend/src/ibkr/.",
+          "gated": false,
+          "touches": [
+            "frontend/src/ibkr/laneWait.ts",
+            "frontend/src/ibkr/laneWait.test.ts",
+            "frontend/src/ibkr/useIbkrDepth.ts",
+            "frontend/src/ibkr/useIbkrTape.ts",
+            "frontend/src/ibkr/useIbkrDepthLane.test.tsx",
+            "frontend/src/ibkr/useIbkrTapeLane.test.tsx",
+            "architecture/decisions/071-three-lanes-for-level-2.md"
+          ]
+        },
+        {
+          "title": "fix(hod-momo): a hung desk socket cannot stall the HOD Momo feed for every desk",
+          "issues": [
+            1264
+          ],
+          "note": "Found while fixing #800 (PR #1263). (1) _send_to_desks awaits each desk's send_text in turn with no time limit, under feed_lock: a desk that stops reading without closing its socket (a frozen window) holds every other desk's alerts, and the 04:00 rollover, Clear and a new desk's connect wait behind it. Bound each desk's send; on timeout close that desk's socket so it reconnects and gets its initial list (dropping it without closing would leave it connected but deaf), log it, and keep sending to the rest. add_desk's own first send holds the same lock and needs the same bound. Done: a regression with a fake desk whose send never returns shows the other desks still get the alert and the rollover still lands. (2) An alert raised between 04:00:00 ET and the next 30 s session check joins the ending day's list. Which day it belongs to is the operator's choice, asked on the issue (split the list at the roll by each alert's own session, or poll the session more often): do not pick one. Ship (1) with Refs #1264. Overlaps the #891 batch above (the same HOD files and scanner.md): never work both at once. Also under the #828 (backend/) and #712 (backend/tests/) reservations.",
+          "gated": false,
+          "touches": [
+            "backend/hod_momo_alerts.py",
+            "backend/hod_momo_session.py",
+            "backend/routes/hod_momo.py",
+            "backend/constants_hod_momo.py",
+            "backend/tests/test_hod_momo_rollover_feed.py",
+            "architecture/schema/scanner.md"
+          ]
+        },
+        {
+          "title": "fix(recording): a stock the operator trades stays recorded, or Records says why not",
+          "issues": [
+            1299
+          ],
+          "note": "On 2026-11-06 VIVK's recording stopped at 09:01:25, yet it was on screen and bought on Paper at 09:29:57, so the open's prints were never saved. The cause was never looked at, and what decides a recording was rebuilt a week later: since ADR 071 auto-record is gone and the lanes' recording (line_lanes/recording.py) records your lane's stock while a window shows it in front, plus 300 s. Name the old cause from that day's log if the log is still there, but do not rebuild it from deleted code. Prove the new rule instead: a regression in which a stock stays in front on your lane across 09:30 with a Paper position keeps recording, and each way the lanes' recording leaves a watched stock unrecorded (the switch is off, a stop by hand that day, a failed start and its retry, the focus sensor not answering) is a reason Records shows for that stock. If the rule already holds, close with that evidence. If a held position can go unrecorded while another stock is in front, write that on the issue as a question: recording only what is watched is the operator's rule (2026-11-12), not a bug to fix by guess. New words on the Records page wait for the mockup recording-and-replay.md asks for. Not joined with #1298: that tape was late upstream of Nova, this recording had stopped 28 minutes before the bell. Overlaps the #600 batch (backend/capture/), the #825 and #1065 batches (recording-and-replay.md), and the #828 and #712 reservations.",
+          "gated": false,
+          "touches": [
+            "backend/line_lanes/recording.py",
+            "backend/line_lanes/focus.py",
+            "backend/line_lanes/sockets.py",
+            "backend/capture/keepalive.py",
+            "backend/tests/test_line_lanes_recording.py",
+            "frontend/src/pages/records/",
+            "architecture/schema/recording-and-replay.md"
+          ]
+        },
+        {
+          "title": "fix(depth): a Level 2 row IBKR is moving down is not missing from the book for one read",
+          "issues": [
+            1317
+          ],
+          "note": "While IBKR moves rows down, one row is on no row at all for a single book (about 70 ms), then returns: SOC 2026-11-13, the 0.7353 bid of 4,500 and the 0.75 ask of 56,100. The book watcher no longer reads these as pulls, and the hidden-refill and partial-shrink marks named on the issue shipped in the PRs that reference it. What is left is the book itself, which Nova shows, records and hands to every reader without that row. The likely cause is unconfirmed: IBKR rewrites each row with the one above it, top first, and a TCP read that ends partway leaves the carried row nowhere (the mirror of #1133, where a row shows twice). Evidence first: Session Records keep rows, not row operations, so add a debug-only tap of raw domTicks in ibkr/depth/handlers.py (off by default, bounded, never on the order path), capture a busy line for a few minutes on the running desk (ask the operator before any restart), and confirm the rewrite order. Only then decide whether DepthBook.shown() may hold the carried row, with a bound: a real replacement must never be shown as size that is gone. Do not hold a row from a guess. Overlaps the #804 batch (backend/ibkr/), the #504 batch (depth/handlers.py), the #600 and #1272 batches (market-data.md), and the #828 and #712 reservations.",
+          "gated": false,
+          "touches": [
+            "backend/ibkr/depth/book.py",
+            "backend/ibkr/depth/handlers.py",
+            "backend/tests/test_depth_book.py",
+            "backend/tests/test_depth_book_moves.py",
+            "architecture/schema/market-data.md"
+          ]
+        },
+        {
+          "title": "fix(tape): find where Time & Sales queues at the open, then fix that hop",
+          "issues": [
+            1298
+          ],
+          "note": "On 2026-11-06 VIVK's Time & Sales reached Nova up to 7.3 s late at the open and had drained by 09:30:21; Level 1 volume matched IBKR's record to the second and no volume was lost. Ruled out with measurements: Nova (at most 12.3 ms held per print, worst IB thread stall 86 ms) and the desk's network link. Not settled: whether the queue sits inside IB Gateway on the desk PC or in IBKR's tick-by-tick service. GATED on the operator's go, asked on the issue: a packet capture (pktmon, needs admin) on the desk PC at an open bell, which tells prints that arrive at the PC late from prints that leave the Gateway late. No fix is designed until that hop is proved; never name a cause from a guess. Already shipped against it (ADR 045, 2026-11-06): the order lock no longer stops a sell or a cover, and Time & Sales rows show IBKR's second. A second live print feed is a separate operator decision. Its files sit under the #804 (backend/ibkr/), #504 (backend/perf/) and #600 (tape_events.py, market-data.md) batches.",
+          "gated": true,
+          "touches": [
+            "backend/ibkr/tape_stream.py",
+            "backend/ibkr/tape_events.py",
+            "backend/ibkr/tape_exchange_time.py",
+            "backend/ibkr/historical_trades.py",
+            "backend/perf/",
+            "architecture/schema/market-data.md"
           ]
         }
       ]
@@ -1708,13 +1858,14 @@
       "slug": "setup-source-truth",
       "title": "17 - Setups and research retain honest source and trigger facts",
       "readiness": "ready-now",
-      "gate": "#600 already specifies tape price-setting prints with fallback only without a held tape line. #667 receipt-age correction is engineering work. #704 historical data repair retains its separate evidence and mutation decision.",
+      "gate": "#600 already specifies tape price-setting prints with fallback only without a held tape line. #667 receipt-age correction is engineering work. #704 historical data repair retains its separate evidence and mutation decision. #1272's stored-minute repair writes the desk's archive only on the operator's go.",
       "objective": "The setup's candle source, trigger identity and repair history are explicit. Research results inform the operator without granting trading permission.",
       "issues": [
         600,
         704,
         667,
-        966
+        966,
+        1272
       ],
       "done": [
         "Minute-bar source and fallback policy are explicit and comparisons preserve recorded trigger and MACD differences.",
@@ -1759,6 +1910,23 @@
             "backend/eyes/",
             "backend/tests/",
             "architecture/schema/setups.md"
+          ]
+        },
+        {
+          "title": "fix(bars): a Level 1 line back from out of budget does not put the shares it missed into its first minute",
+          "issues": [
+            1272
+          ],
+          "note": "Items 1 and 2 of #1272 shipped in #1274 and #1282, and the live-minute volume fixes in #1273 and #1276. Two things are left. Item 4, engineering: a line re-opened after leaving the Level 1 budget carries the shares traded while it was away into its first minute back (SNDQ 2026-10-15: 1.7M on 11:22 where the tape has 25,507). The builder needs per-line reopen tracking: the subscribe snapshot can itself be stale, and the catch-up arrives with IBKR's first fresh update after it. Shares whose minute is unknown go in no minute (IBKR's history fills those minutes later); never spread or estimate them. Done: a fixture that cancels and re-subscribes a line keeps the catch-up out of its first minute back, and a quiet stock's real first trade still counts. Item 3, the operator's go: tools/repair_live_minutes.py is a dry run by default, and --apply writes the desk's live archive. It runs only when the operator says so, at a time they pick; never run it from an agent session. Ship item 4 with Refs #1272. Overlaps the #600 batch above (l1_minute.py, market-data.md): never work both at once. Also the #504 batch (scanner_l1.py, tools/), the #804 batch (backend/ibkr/), the #825 batch (tools/) and the #828 and #712 reservations.",
+          "gated": false,
+          "touches": [
+            "backend/ibkr/l1_minute.py",
+            "backend/ibkr/scanner_l1.py",
+            "backend/ibkr/scanner_l1_apply.py",
+            "backend/archive/live_minute_repair.py",
+            "tools/repair_live_minutes.py",
+            "backend/tests/test_l1_minute.py",
+            "architecture/schema/market-data.md"
           ]
         }
       ]
@@ -1854,11 +2022,12 @@
       "slug": "security-alert-resolution",
       "title": "19 - Security alerts and desktop boundaries stay auditable",
       "readiness": "ready-now",
-      "gate": "",
+      "gate": "#1307 needs the operator to choose whether a Live PIN changed while Nova runs replaces the old one at once or only after a restart.",
       "objective": "Active security alerts receive private applicability review and verified remediation. Public tickets track generic status without exposing alert traces or private desk evidence.",
       "issues": [
         828,
-        883
+        883,
+        1307
       ],
       "done": [
         "Active alerts are resolved or explicitly dismissed with a correct private rationale and confirmed GitHub state.",
@@ -1881,6 +2050,21 @@
             "tools/security_lib/",
             "architecture/schema/desk-ops.md"
           ]
+        },
+        {
+          "title": "fix(arm): a changed Live PIN takes effect when the desk says it does",
+          "issues": [
+            1307
+          ],
+          "note": "ibkr.arm_pin.stored_hash reads the process environment first, and the API loads .env into its environment at start. So after tools/set_live_arm_pin.py rewrites the file, the running API keeps the hash it started with: the new Live PIN is refused and the old one still arms Live until a restart. The phone's unlock already reads the file first (phone/pin.py, #1306), so one PIN has two answers until then, and the module's docstring says a PIN set while the API runs works at once, which holds only for the first PIN. GATED on the operator, asked on the issue: should a Live PIN changed while Nova runs take effect at once (the file first, as the phone's unlock reads it), or keep today's documented rule that the environment wins until a restart? It is the gate to Live money (ADR 018, Invariant 7): do not pick. Either answer ships with a regression (the environment holds the old hash, the file the new one) and with the docstring, the tool's own words, ADR 018 and execution.md saying what happens. Overlaps the #828 batch above (all of backend/), the #804 batch (backend/ibkr/), the #712 batch (backend/tests/) and the #604 batch (execution.md).",
+          "gated": true,
+          "touches": [
+            "backend/ibkr/arm_pin.py",
+            "backend/tests/test_arm_policy.py",
+            "tools/set_live_arm_pin.py",
+            "architecture/decisions/018-desk-venue-vs-spend-arming.md",
+            "architecture/schema/execution.md"
+          ]
         }
       ]
     },
@@ -1889,7 +2073,7 @@
       "slug": "operator-product-choices",
       "title": "20 - Optional desk features have concrete operator scope",
       "readiness": "ready-now",
-      "gate": "#808's optional broker precaution preference remains the operator's choice; never silently bypass it. #784 voice remains parked under the accepted typed-for-now ADR050 scope. #1014's remaining volume-profile read card, columns and watch-only signals stay parked until requested (D6/D8).",
+      "gate": "#808's optional broker precaution preference remains the operator's choice; never silently bypass it. #784 voice remains parked under the accepted typed-for-now ADR050 scope. #1014's remaining volume-profile read card, columns and watch-only signals stay parked until requested (D6/D8). #1309's next phone step starts when the operator has tried the last one on the phone, and its two Automatic help switches need the operator's stop rule first.",
       "objective": "Attention alerts, voice Sim requests and optional broker configuration are product preferences, with clear boundaries and no implicit trade or setting changes.",
       "issues": [
         585,
@@ -1897,7 +2081,10 @@
         808,
         1014,
         1096,
-        1121
+        1121,
+        1289,
+        1290,
+        1309
       ],
       "done": [
         "Attention alerts specify a detectable condition and dismissible presentation without placing orders.",
@@ -1963,11 +2150,12 @@
           ]
         },
         {
-          "title": "feat(agent): open a ticker in Nova from any MCP client",
+          "title": "fix(agent): open-in-nova's separate Sim window works on an installed desk and reports as its own window",
           "issues": [
-            1096
+            1096,
+            1289
           ],
-          "note": "#1095 is merged. PR #1097 is open (Refs #1096) with the desk go-to command, the open_in_nova MCP tool and the Windows fix; finish on that branch instead of starting a new one. Never places orders; loopback only.",
+          "note": "PR #1097 merged 2026-11-06 with Refs #1096: the desk go-to command, the open_in_nova MCP tool and the Windows fix. What is left is #1289, found on that merged tree, and it is what keeps #1096's own rule (never replace a live desk; open a separate window) from holding on an installed desk. (1) The separate Sim window loads viteUrl() even when packaged, so it works only while a dev server and the review engine on 18765 happen to be up; the agent still says 'Opened', and a failed loadURL is not caught. (2) /review reports as window id 'main', so with it open the focus sensor reads the desk as unfocused or minimized (the Top 9's cause, 5dc7eb3d). Write in agent-desk.md what serves /review on an installed desk before any code, stop using viteUrl() there, answer a failed load truthfully, and give /review its own window id with a focusSensor.test.ts case. Do not add an always-on server or a new port on the desk without asking on the issue. Electron itself was not run for #1289: the PR says what was and was not run. Never places orders; loopback only. Overlaps the #1290, #585 and #825 batches (backend/agent_desk/), the #828 batch (frontend/electron/) and the #504 batch (tools/).",
           "gated": false,
           "touches": [
             "backend/agent_desk/",
@@ -1977,7 +2165,12 @@
             "frontend/src/review/",
             "tools/nova_mcp.py",
             "tools/nova_open_tool.py",
-            "tools/nova_open_client.py"
+            "tools/nova_open_client.py",
+            "frontend/electron/main.mjs",
+            "frontend/electron/perfWindowId.mjs",
+            "frontend/electron/focusSensor.mjs",
+            "frontend/src/electron/focusSensor.test.ts",
+            "architecture/schema/agent-desk.md"
           ]
         },
         {
@@ -1990,6 +2183,38 @@
           "touches": [
             "backend/ahead/",
             "architecture/schema/ahead.md"
+          ]
+        },
+        {
+          "title": "fix(agent): a show never reads a down Gateway as nothing at stake on Live",
+          "issues": [
+            1290
+          ],
+          "note": "With the desk on Live, IBKR enabled and the Gateway down or not yet synced (the 23:45 ET restart, for one), POST /api/agent/show can move the desk to Sim without asking while positions or orders at IBKR stay open and unwatched: restart_check.ibkr() returns [] with no session, safety._positions_and_orders('live') passes that on, and at_stake answers safe. #1097 fixed it for open-in-nova only (_live_ibkr_unreadable). Move that check into agent_desk/safety.py so show and open-in-nova share it: on Live, IBKR enabled with no ready session is a check that cannot be read, so the show needs confirm and names why; IBKR disabled in config stays readable. Do not change restart_check.ibkr(): the restart checklist reads it too, and for a restart no session does mean nothing changes. Done: tests for show on Live with the session missing, connecting and disabled, and agent-desk.md no longer says show treats a missing session as nothing at stake. It places and cancels nothing. Overlaps the open-in-nova batch above (backend/agent_desk/, agent-desk.md): never work both at once. Also the #585 and #825 batches (backend/agent_desk/) and the #828 and #712 reservations.",
+          "gated": false,
+          "touches": [
+            "backend/agent_desk/safety.py",
+            "backend/agent_desk/open_in_nova.py",
+            "backend/agent_desk/routes.py",
+            "backend/tests/test_agent_desk.py",
+            "backend/tests/test_open_in_nova.py",
+            "architecture/schema/agent-desk.md"
+          ]
+        },
+        {
+          "title": "feat(phone): the next locked phone screens, one step at a time",
+          "issues": [
+            1309
+          ],
+          "note": "The tracker of what the phone's first builds left locked (ADR 070 decision 19: built in steps, each tried on the phone before the next). Built since it was opened: Trade on Paper, the venue switch with Sim, search with the HOD Momo and Running Up lists, notifications, and Live orders after the Live PIN (2026-11-21). Still locked: the two Automatic help switches ('Stop with every Live buy', 'Stop if this phone goes silent'), the sideways Live Trade board, Volume boost and Setups under Scan, the Levels, Trends and heat map chart layers, starring and drawing from the phone, a Massive-file replay on Sim, and two measurements on the real phone. GATED on the operator: a step starts when they have tried the last one on the phone and say which is next (2026-11-20: the two switches, then the sideways board), and the two switches are new Live behaviour with no rule written anywhere. Where the stop sits, how long silent is and what Nova does then are the operator's, asked on the issue: never guess them. Every new write needs ADR 070 and the schema first; each switch ships off; no screen scrolls. One step per PR. Not joined with #1333, a lanes bug in the desk's own pane code. Shares desk-ops.md with the #1304 batch and execution.md with the #604 and #1307 batches.",
+          "gated": true,
+          "touches": [
+            "frontend/src/phone/",
+            "frontend/src/phone_link/",
+            "backend/phone/",
+            "architecture/decisions/070-the-phone-reaches-the-desk-over-a-private-tunnel.md",
+            "architecture/schema/desk-ops.md",
+            "architecture/schema/execution.md"
           ]
         }
       ]
@@ -2018,7 +2243,8 @@
         1114,
         1103,
         1115,
-        1113
+        1113,
+        1265
       ],
       "done": [
         "A chart export leaves no renderer process running, and its receipt counts the processes that are actually alive.",
@@ -2202,6 +2428,23 @@
             "research/market_reads/",
             "tools/nova_data_mcp.py",
             "architecture/schema/short-selling.md"
+          ]
+        },
+        {
+          "title": "fix(repo): no personal path in the watchdog defaults, a tracked results file or the research roots",
+          "issues": [
+            1265
+          ],
+          "note": "Same class as #1068 item 3 (fixed in #1076) and its lb_config.py leftover (fixed in #1263). Still tracked on master: scripts/NovaLocalhost.Common.ps1 and scripts/Register-NovaLocalhostWatchdog.ps1 default NOVA_REPO to a hard-coded personal checkout path, and research/bb_mr/results/all_experiments.json lists four plot paths under a personal worktree. Default NOVA_REPO to the scripts' own checkout (Split-Path -Parent $PSScriptRoot), strip the results paths to relative ones or regenerate the file, point market_reads/roots._main_checkout() at cat_config.checkouts() (the third copy of that lookup), and let leaderboard/lb_config.archive_db() honour NOVA_CACHE_DIR as roots.py does. Done: the issue's git grep for a personal path in tracked .ps1, .json and .py files finds none outside test fixtures, and the registered localhost watchdog task still starts from the checkout: read its action, do not re-register it on the operator's PC. The two PowerShell defaults are desk scripts, the one part outside this package's research-only scope. Overlaps the #1068 batch above (research/catalysts/, research/bb_mr/): never work both at once. Also the #825, #1065, #1114 and #1115 batches (research/market_reads/) and the gated #14 and #833 batches (scripts/).",
+          "gated": false,
+          "touches": [
+            "scripts/NovaLocalhost.Common.ps1",
+            "scripts/Register-NovaLocalhostWatchdog.ps1",
+            "research/bb_mr/results/all_experiments.json",
+            "research/market_reads/roots.py",
+            "research/leaderboard/lb_config.py",
+            "research/catalysts/cat_config.py",
+            "backend/tests/test_leaderboard_lb_config_archive.py"
           ]
         }
       ]
