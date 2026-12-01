@@ -61,6 +61,24 @@ class _Gone(_Desk):
         raise RuntimeError("socket closed")
 
 
+class _Hung(_Desk):
+    """A desk that stopped reading without closing: its send never returns (#1264).
+    ``close_hangs`` makes its close never return either."""
+
+    def __init__(self, order: int = 0, *, close_hangs: bool = False):
+        super().__init__(order)
+        self.closed: list[int] = []
+        self._close_hangs = close_hangs
+
+    async def send_text(self, text: str) -> None:
+        await asyncio.Event().wait()
+
+    async def close(self, code: int = 1000, reason: str | None = None) -> None:
+        self.closed.append(code)
+        if self._close_hangs:
+            await asyncio.Event().wait()
+
+
 def _alert(alert_id: str, ticker: str, created_ts: float) -> hm.AlertObject:
     return hm.AlertObject(
         id=alert_id, timestamp="", ticker=ticker, strategy_id=7, strategy_name="Low Float - High Rel Vol",
@@ -191,3 +209,83 @@ def test_clear_restates_the_empty_list_through_the_same_path(monkeypatch):
     assert body == {"cleared": 1, "date": MONDAY, "alerts": [], "total": 0}
     assert desk.frames == [EMPTY]
     assert state.today_alerts == [] and state.hod_ws_clients == {desk}
+
+
+async def _settle() -> None:
+    """Let the tasks a send started (a hung desk's close) run."""
+    for _ in range(5):
+        await asyncio.sleep(0)
+
+
+def test_a_hung_desk_delays_no_other_desk_and_is_closed(monkeypatch, caplog):
+    state, _ = _session(monkeypatch, was=MONDAY, now=MONDAY)
+    monkeypatch.setattr(alerts, "HOD_MOMO_DESK_SEND_TIMEOUT_SEC", 0.2)
+
+    async def scenario() -> tuple[bool, bool]:
+        # The hung desk is the first one every send reaches.
+        hung, first, second = _Hung(0), _Desk(1), _Desk(2)
+        state.hod_ws_clients = {hung, first, second}
+        state.pending_consolidation = {"NEW": [(0.0, _alert("m1", "NEW", MONDAY_TS))]}
+        tick = asyncio.create_task(alerts.emit_due_alerts())
+        await _settle()
+        # Long before the hung desk's time is up, the others hold the alert.
+        early = first.shown() == ["m1"] and second.shown() == ["m1"] and not tick.done()
+        await asyncio.wait_for(tick, timeout=2.0)
+        await _settle()
+        # The hung desk is out of the feed and its socket was closed, so it reconnects.
+        dropped = state.hod_ws_clients == {first, second} and hung.closed == [alerts.HOD_MOMO_DESK_HUNG_CLOSE_CODE]
+        # The next alert and the next restatement wait on nobody.
+        state.pending_consolidation = {"NEXT": [(0.0, _alert("m2", "NEXT", MONDAY_TS + 1))]}
+        await asyncio.wait_for(alerts.emit_due_alerts(), timeout=0.1)
+        await asyncio.wait_for(alerts.restate_feed(lambda: True), timeout=0.1)
+        assert first.shown() == second.shown() == ["m2", "m1"]
+        assert [frame["type"] for frame in first.frames] == ["alert", "alert", "initial"]
+        return early, dropped
+
+    with caplog.at_level("WARNING", logger=alerts.logger.name):
+        early, dropped = asyncio.run(asyncio.wait_for(scenario(), timeout=5.0))
+    assert early and dropped
+    assert any("did not take a frame" in record.getMessage() for record in caplog.records)
+
+
+def test_a_hung_desk_whose_close_also_hangs_still_delays_nobody(monkeypatch):
+    state, _ = _session(monkeypatch, was=MONDAY, now=MONDAY)
+    monkeypatch.setattr(alerts, "HOD_MOMO_DESK_SEND_TIMEOUT_SEC", 0.05)
+
+    async def scenario() -> None:
+        hung, live = _Hung(0, close_hangs=True), _Desk(1)
+        state.hod_ws_clients = {hung, live}
+        state.pending_consolidation = {"NEW": [(0.0, _alert("m1", "NEW", MONDAY_TS))]}
+        await asyncio.wait_for(alerts.emit_due_alerts(), timeout=1.0)
+        await _settle()
+        assert hung.closed and state.hod_ws_clients == {live}
+        # The close is still hanging; the feed's lock is free all the same.
+        await asyncio.wait_for(alerts.restate_feed(lambda: True), timeout=0.1)
+        assert [frame["type"] for frame in live.frames] == ["alert", "initial"]
+        # ...and the close itself is given up on, not left running for ever.
+        await asyncio.sleep(0.2)
+        assert not alerts._closing_desks
+
+    asyncio.run(asyncio.wait_for(scenario(), timeout=5.0))
+
+
+def test_a_new_desk_that_never_takes_its_list_is_closed_and_holds_up_no_alert(monkeypatch):
+    state, _ = _session(monkeypatch, was=MONDAY, now=MONDAY)
+    monkeypatch.setattr(alerts, "HOD_MOMO_DESK_SEND_TIMEOUT_SEC", 0.05)
+
+    async def scenario() -> None:
+        hung, live = _Hung(0), _Desk(1)
+        state.hod_ws_clients = {live}
+        assert await asyncio.wait_for(alerts.add_desk(hung), timeout=1.0) is False
+        await _settle()
+        assert state.hod_ws_clients == {live}
+        assert hung.closed == [alerts.HOD_MOMO_DESK_HUNG_CLOSE_CODE]
+        state.pending_consolidation = {"NEW": [(0.0, _alert("m1", "NEW", MONDAY_TS))]}
+        await asyncio.wait_for(alerts.emit_due_alerts(), timeout=0.1)
+        assert live.shown() == ["m1"]
+        # A desk that takes its list joins as before.
+        joined = _Desk(2)
+        assert await alerts.add_desk(joined) is True
+        assert joined in state.hod_ws_clients and joined.frames[0]["type"] == "initial"
+
+    asyncio.run(asyncio.wait_for(scenario(), timeout=5.0))

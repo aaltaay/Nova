@@ -229,7 +229,10 @@ async def ws_hod_momo(websocket: WebSocket):
     await websocket.accept()
     try:
         # Joined and sent today's list in one step, so no alert frame comes first.
-        await add_desk(websocket)
+        if not await add_desk(websocket):
+            # It never took its list: add_desk dropped it and is closing it (#1264).
+            logger.warning("HOD Momo WS client did not take its first list; not serving it")
+            return
         while True:
             try:
                 await asyncio.wait_for(websocket.receive_text(), timeout=30.0)
