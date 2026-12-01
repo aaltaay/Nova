@@ -160,6 +160,7 @@ def test_the_live_verdict_uses_the_feed_and_flags_a_news_pending_halt(net, tmp_p
     from ibkr import nasdaq_halt_feed
     monkeypatch.setattr(nasdaq_halt_feed, "overlay_for", lambda sym: {
         "reason_code": "T1", "official_halt_start": T0 - 10, "trade_resume": None})
+    monkeypatch.setattr(nasdaq_halt_feed, "answering", lambda now=None: True)   # the list is answering (#897)
     q = live.verdict_for("QUIET", T0)
     assert q["news_pending"] is True and q["halt_code"] == "T1"
 

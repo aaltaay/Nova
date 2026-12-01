@@ -8,7 +8,8 @@ everything the live catalyst feed recorded (``catalysts/feed.py``: SEC filings, 
 PR Newswire, Newsfile, FDA). A source counts as having looked only when its fetch or its unbroken
 feed span covers the window; with no source looking and nothing found the answer is ``None``
 (unknown), never "no news" (a replay playhead on another day included).
-A Nasdaq T1 / T12 halt inside the window with no resumption yet adds ``news_pending``.
+A Nasdaq T1 / T12 halt inside the window with no resumption yet adds ``news_pending``; while
+Nasdaq's halt list is not answering it is ``None`` -- unknown, never "no halt" (#897).
 ``prior_session`` names the best catalyst or dilution item the feed recorded from the prior session's
 04:00 ET open to its close -- shown beside the verdict, never counted in it (v8).
 
@@ -31,6 +32,9 @@ from catalysts import live_finnhub
 from catalysts.classify import best_placed, label_of, ticker_count, verdict
 from catalysts.windows import prior_session_open, window_start
 from constants_catalysts import (
+    CATALYST_HALT_SOURCE_ANSWERING,
+    CATALYST_HALT_SOURCE_ERROR,
+    CATALYST_HALT_SOURCE_STALE,
     CATALYST_LIVE_BATCH,
     CATALYST_LIVE_TTL_SEC,
     CATALYST_NEWS_PENDING_CODES,
@@ -45,7 +49,8 @@ _MAX_PAGES = 6
 # The verdict as a scanner row and the News panel carry it (the classifier's full answer minus nothing a
 # reader needs: n_items stays so "none found" can say how much was read).
 WIRE_KEYS = ("verdict", "category", "strength", "title", "source", "published_ts", "url", "negative_too",
-             "rules_version", "sources_answered", "n_items", "news_pending", "halt_code", "prior_session")
+             "rules_version", "sources_answered", "n_items", "news_pending", "halt_code", "halt_source",
+             "prior_session")
 
 _lock = threading.Lock()
 _items: dict[str, dict[str, dict]] = {}          # symbol -> item id -> item
@@ -180,21 +185,36 @@ def _feed_view(symbol: str, start: float, now: float, *, coverage: bool = True) 
 
 
 def _halt_view(symbol: str, start: float, now: float) -> dict:
-    """A news-pending halt (T1 / T12) that started inside the window and has not resumed."""
+    """A news-pending halt (T1 / T12) that started inside the window and has not resumed (#897).
+
+    Two separate facts: whether Nasdaq's halt list is answering at ``now`` (``halt_source``, the feed's own
+    ``answering`` rule and its age) and what the list holds for the symbol. ``news_pending`` is ``True`` /
+    ``False`` only while the list is answering -- a symbol it does not list is then verified not halted --
+    and ``None`` (unknown) before the first read, after a failed read, once the last good read has aged
+    out, or when the list cannot be read at all. ``halt_code`` on an unknown is the last read's, never a
+    fresh fact.
+    """
     try:
         from ibkr import nasdaq_halt_feed
 
         ov = nasdaq_halt_feed.overlay_for(symbol)
+        feed = nasdaq_halt_feed.desk_snapshot(now=now)["feed"]
+        answering = nasdaq_halt_feed.answering(now=now)
     except Exception:
-        logger.debug("catalysts.live: no halt overlay for %s", symbol, exc_info=True)
-        return {"news_pending": False, "halt_code": None}
+        logger.warning("catalysts.live: the halt list could not be read for %s", symbol, exc_info=True)
+        return {"news_pending": None, "halt_code": None,
+                "halt_source": {"status": CATALYST_HALT_SOURCE_ERROR, "age_sec": None}}
+    status = str(feed.get("status") or "")
+    if not answering and status in CATALYST_HALT_SOURCE_ANSWERING:
+        status = CATALYST_HALT_SOURCE_STALE      # the last read succeeded, too long ago to speak for now
+    source = {"status": status, "age_sec": feed.get("age_sec")}
     code = (ov.get("reason_code") or "").strip().upper() or None
     halted = ov.get("official_halt_start")
     resumed = ov.get("trade_resume")
     in_window = isinstance(halted, (int, float)) and start < float(halted) <= now
     open_halt = resumed is None or float(resumed) > now
-    return {"news_pending": bool(in_window and open_halt and code in CATALYST_NEWS_PENDING_CODES),
-            "halt_code": code if in_window else None}
+    pending = bool(in_window and open_halt and code in CATALYST_NEWS_PENDING_CODES) if answering else None
+    return {"news_pending": pending, "halt_code": code if in_window else None, "halt_source": source}
 
 
 def request(symbols: Iterable[str], now: float | None = None) -> None:

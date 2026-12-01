@@ -14,7 +14,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from constants_catalysts import CATALYST_NEWS_PENDING_CODES
+from constants_catalysts import (
+    CATALYST_HALT_SOURCE_ERROR,
+    CATALYST_HALT_SOURCE_STALE,
+    CATALYST_NEWS_PENDING_CODES,
+)
 from constants_move_reason import (
     MOVE_BORROW_FEE_HIGH,
     MOVE_BORROW_SCARCE_SHARES,
@@ -62,6 +66,8 @@ _BORROW_RULE = (f"tight is a {MOVE_BORROW_FEE_HIGH:.0f}%+ fee, a fee doubled sin
 _LOW_FLOAT = f"under {MOVE_LOW_FLOAT_SHARES / 1e6:.0f}M"
 # A news halt, never an LULD pause: news halts happen before the open and after the close too.
 _NO_NEWS_HALT = f"No news halt open ({' / '.join(CATALYST_NEWS_PENDING_CODES)})"
+# Said only when the absence was not verified (#897): unknown is never "no halt".
+_HALT_UNKNOWN = "News halt unknown"
 
 
 def _times(x: float) -> str:
@@ -110,8 +116,7 @@ def steps(change: float | None, by: dict[str, dict[str, Any]], rot: float | None
     news, up = by["news"], change > 0
     news_unknown = news["state"] == MOVE_STATE_UNKNOWN
 
-    pending = bool(v.get("news_pending"))
-    out.append(_step(MOVE_KIND_NEWS_PENDING, pending, _value(news) if pending else _NO_NEWS_HALT))
+    out.append(_step(MOVE_KIND_NEWS_PENDING, *_news_halt(verdict, news)))
 
     if v.get("verdict") in ("catalyst", "negative"):
         out.append(_step(MOVE_KIND_NEWS, True, _value(news) + (f": {_short(headline)}" if headline else "")))
@@ -139,6 +144,45 @@ def steps(change: float | None, by: dict[str, dict[str, Any]], rot: float | None
     out.append(_step(MOVE_KIND_UNEXPLAINED, not found,
                      "A cause above fits" if found else "None of the causes above fits the facts on file"))
     return out
+
+
+def halt_unverified(verdict: Any) -> bool:
+    """True when the verdict cannot say whether a news halt is open (#897): no verdict at all, or one whose
+    ``news_pending`` is an explicit ``None`` (Nasdaq's halt list was not answering). A verdict without the
+    field predates it and reads as before -- no halt."""
+    if not isinstance(verdict, dict):
+        return True
+    return "news_pending" in verdict and verdict["news_pending"] is None
+
+
+def _ago(age: Any) -> str | None:
+    if isinstance(age, bool) or not isinstance(age, (int, float)) or age != age or age < 0:
+        return None
+    if age < 90:
+        return f"{age:.0f} sec ago"
+    return f"{age / 60:.0f} min ago" if age < 5400 else f"{age / 3600:.1f} hours ago"
+
+
+def _news_halt(verdict: Any, news: dict[str, Any]) -> tuple[bool | None, str]:
+    """The news-halt rung: fits, verified absent, or unknown with the reason and the halt list's age."""
+    if not halt_unverified(verdict):
+        pending = bool(verdict.get("news_pending"))
+        return pending, _value(news) if pending else _NO_NEWS_HALT
+    if not isinstance(verdict, dict):
+        return None, f"{_HALT_UNKNOWN}: not checked yet"
+    src = verdict.get("halt_source") if isinstance(verdict.get("halt_source"), dict) else {}
+    ago = _ago(src.get("age_sec"))
+    last = f"last read {ago}" if ago else "never read"
+    why = {
+        "pending": "Nasdaq's halt list has not been read yet",
+        "down": f"Nasdaq's halt list did not answer ({last})",
+        CATALYST_HALT_SOURCE_STALE: f"Nasdaq's halt list is out of date ({last})",
+        CATALYST_HALT_SOURCE_ERROR: "the halt record could not be read",
+    }.get(str(src.get("status") or ""), "Nasdaq's halt list is not answering")
+    code = verdict.get("halt_code")
+    if ago and code in CATALYST_NEWS_PENDING_CODES:
+        why += f"; that read listed a {code} halt"
+    return None, f"{_HALT_UNKNOWN}: {why}"
 
 
 def _fund(c: dict[str, Any], fund: dict[str, Any] | None, change: float) -> tuple[bool | None, str]:

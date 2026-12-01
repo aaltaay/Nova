@@ -36,14 +36,33 @@ session's 16:00 ET close and at or before its cutoff: `{verdict: "catalyst" | "n
 "routine_only" | "noise_only" | "none_found" | "not_checked", category, strength, title,
 source, published_ts, url, negative_too, rules_version}` (plus `sources_answered`, `n_items`).
 `none_found` only when a source looked; `not_checked` when none did. The live verdict adds
-`news_pending: boolean` (a Nasdaq T1 / T12 halt inside the window with no resumption yet),
-`halt_code: string | null` and `prior_session: {kind: "catalyst" | "negative", category, strength,
+`news_pending: boolean | null` (a Nasdaq T1 / T12 halt inside the window with no resumption yet),
+`halt_code: string | null`, `halt_source: {status, age_sec}` and `prior_session: {kind: "catalyst" | "negative", category, strength,
 dilution, title, source, published_ts, url} | null` -- the best-ranked catalyst or negative item the
 live catalyst feed recorded from the prior session's 04:00 ET open to its 16:00 close (ADR 024
 amendment 2026-10-02). It is shown, never counted: `verdict`, `category`, `negative_too`,
 `sources_answered` and the News pillar read only the window. `null` is none on file, never a claim the
 company said nothing, and always `null` in Sim playback. The feed keeps its items in memory back to that
 04:00 open (`CATALYST_FEED_MEMORY_HOURS` at least).
+
+**The news halt is two facts (#897).** Whether Nasdaq's halt list is answering, and what it holds for the
+symbol, are read apart (`catalysts/live._halt_view`). `halt_source: {status: "ok" | "empty" | "pending" |
+"down" | "stale" | "error", age_sec: number | null}` is the list itself at the verdict's `now`: the feed's
+own status (`ibkr/nasdaq_halt_feed.desk_snapshot`), `stale` when the last read succeeded but is older than
+the feed's `answering` rule allows (`NASDAQ_TRADE_HALT_RSS_FRESH_SEC`), `error` when the list could not be
+read at all; `age_sec` is the seconds since its last good read, `null` when there was none.
+`news_pending` is `true` / `false` only while the list is answering (`ok` / `empty`): a symbol a fresh list
+does not name is verified `false` (the feed's per-symbol overlay says `pending` for it, which is why the
+overlay's status never decides this). Before the first read, after a failed read or a page that is not
+the list, once the last good read has aged out, or on a read error, `news_pending` is `null` -- unknown,
+never "no halt". The feed keeps the rows it last read through a failure, so `halt_code` beside a `null` is
+that last read's code (last known, with `halt_source.age_sec` its age), never a fresh fact and never a
+resumption. An LULD pause (`LUDP`) or any other code is `false` with its `halt_code`: never relabelled a
+news halt. A verdict without the `news_pending` field predates it and reads as `false`; an explicit
+`null` is kept as `null` by every reader (`compact`, the scanner rows, the watch list rows, the desk's
+`normalizeCatalystVerdict` and `CatalystVerdict.news_pending: boolean | null`). Sim playback reads its own
+recorded halt log at the playhead and never Nasdaq's live list; a halt log that cannot be read there is
+`news_pending: null` with `halt_source.status: "error"`.
 
 The setup board's `pillars.catalyst` is that verdict at arm time (`catalysts/live.py`:
 Alpaca since the prior close, fetched in the background, Finnhub company news since the prior
@@ -52,15 +71,15 @@ tier's shared budget; its Benzinga copies dropped -- Finnhub stamps them four ho
 `sources_answered` names `finnhub` while a read younger than `CATALYST_FINNHUB_TTL_SEC` covers
 the window), plus the live catalyst feed; `null`
 when no source looked and nothing was found); `pillars.news` is `true` only for a classified
-catalyst, `null` when unknown (nothing read, `news_pending`, or only an unplaced
-`company_news` headline) and `false` otherwise; `pillars.headline` is the catalyst's headline
+catalyst, `null` when unknown (nothing read, `news_pending` true or `null` -- a news halt open, or one
+nobody could verify -- or only an unplaced `company_news` headline) and `false` otherwise; `pillars.headline` is the catalyst's headline
 (it was a timestamp). The leaderboard's `has_news` keeps its meaning (an article exists).
 
 **The verdict on the desk** (ADR 024 amendment, operator report 2026-09-23): every scanner row
 (REST and `/ws/scanner`, through `scanner_surface.surface_rows`) carries `catalyst: verdict |
 null` -- the live verdict as `{verdict, category, strength, title, source, published_ts, url,
-negative_too, rules_version, sources_answered, n_items, news_pending, halt_code}`
-(`catalysts/live.WIRE_KEYS`), `null` while no source has read the symbol (unknown, never "no
+negative_too, rules_version, sources_answered, n_items, news_pending, halt_code, halt_source,
+prior_session}` (`catalysts/live.WIRE_KEYS`), `null` while no source has read the symbol (unknown, never "no
 news"). Owner `catalysts/board.py`: an in-memory map recomputed off the loop every
 `CATALYST_BOARD_INTERVAL_SEC` for the current rosters and stamped at read time. `has_news` /
 `newest_headline_at` stay on the row with their old meaning. The News column, the "Has news"

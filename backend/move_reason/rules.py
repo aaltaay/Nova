@@ -417,8 +417,10 @@ def _is(by: dict, cid: str, state: str = MOVE_STATE_YES) -> bool:
 def _likely(change: float | None, by: dict, rot: float | None, rvol: float | None, verdict: Any,
             fund: dict | None = None) -> dict[str, Any]:
     news_known = not _is(by, "news", MOVE_STATE_UNKNOWN)
-    conf = MOVE_CONFIDENCE_LIKELY if news_known else MOVE_CONFIDENCE_POSSIBLE
-    tail = "" if news_known else " -- news not read yet"
+    # A news halt comes first in the order; while Nasdaq's halt list cannot say, a later cause is only possible (#897).
+    halt_unknown = news_known and explain.halt_unverified(verdict)
+    conf = MOVE_CONFIDENCE_LIKELY if news_known and not halt_unknown else MOVE_CONFIDENCE_POSSIBLE
+    tail = " -- news halt unknown" if halt_unknown else "" if news_known else " -- news not read yet"
     prior = _prior_words(verdict)
     quiet = f" -- no company news since the prior close (before it: {prior})" if prior else " -- no company news"
     if change is None:
@@ -441,7 +443,7 @@ def _likely(change: float | None, by: dict, rot: float | None, rvol: float | Non
         after_split = (f" after a {by['reverse_split']['value'].split(',')[0]} reverse split"
                        if _is(by, "reverse_split") else "")
         return _cause(MOVE_KIND_SHORT_SQUEEZE,
-                      "Likely short squeeze" + after_split + (quiet if news_known else tail), evidence, conf)
+                      "Likely short squeeze" + after_split + (quiet + tail if news_known else tail), evidence, conf)
     low_float, turned = _is(by, "float"), rot is not None and rot >= MOVE_ROTATION_HIGH
     if v.get("verdict") == "routine_only":
         label = "Routine company item" + (" on a low float" if up and low_float and turned else "")
@@ -451,7 +453,7 @@ def _likely(change: float | None, by: dict, rot: float | None, rvol: float | Non
         label += " -- nothing to lend" if by["borrow"]["value"] == "Nothing to lend" else ""
         return _cause(MOVE_KIND_SPLIT_SQUEEZE, label + tail, evidence, conf)
     if up and low_float and turned:
-        label = "Low-float momentum" + (quiet if news_known else tail)
+        label = "Low-float momentum" + (quiet + tail if news_known else tail)
         label += "; borrow is tight" if _is(by, "borrow") else ""
         return _cause(MOVE_KIND_LOW_FLOAT_MOMENTUM, label, evidence, conf)
     # Thin is below the usual volume; the float's turnover decides only when RVOL is unknown (a 62M float

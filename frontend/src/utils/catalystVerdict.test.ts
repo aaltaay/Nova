@@ -24,6 +24,17 @@ describe('normalizeCatalystVerdict', () => {
     expect(normalizeCatalystVerdict({ verdict: 'maybe' })).toBeNull();
     expect(normalizeCatalystVerdict(null)).toBeNull();
   });
+  it('keeps an unknown news halt unknown (#897): null is never read as "no halt"', () => {
+    expect(normalizeCatalystVerdict({ ...base, news_pending: null })?.news_pending).toBeNull();
+    expect(normalizeCatalystVerdict({ ...base, news_pending: true })?.news_pending).toBe(true);
+    expect(normalizeCatalystVerdict({ ...base, news_pending: false })?.news_pending).toBe(false);
+    // A verdict from before the field existed reads as it always did.
+    expect(normalizeCatalystVerdict(base)?.news_pending).toBe(false);
+    // An unknown is not a halt for news either: no pending mark, no company-news claim.
+    const unknown = { ...base, verdict: 'none_found' as const, news_pending: null, halt_code: 'T1' };
+    expect(newsMark(unknown, NOW_MS).kind).toBe('none');
+    expect(isCompanyNews(unknown)).toBe(false);
+  });
 });
 
 describe('newsMark', () => {

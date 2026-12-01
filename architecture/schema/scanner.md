@@ -854,7 +854,8 @@ and a rebuilt board; a day with none, a weekend or a future day cannot be picked
 flag) -- each `null` when unknown, never a placeholder, and `catalyst:
 {verdict, category, strength, title, source, published_ts, news_pending} |
 null`: today's verdict from `catalysts/live.py` (ADR 024), `null` while no
-source has looked (unknown, not "no news"). Asking queues the Alpaca fetch in
+source has looked (unknown, not "no news"); `news_pending` is `boolean | null`,
+`null` while Nasdaq's halt list is not answering (#897, `catalysts.md`). Asking queues the Alpaca fetch in
 the background (`strategy/watchlist_catalyst.py`); the route never waits on
 the network. The Watchlist table joins the setup board (`/ws/setups`) and the
 bot allowlist by symbol on the client; nothing on the Watchlist places.

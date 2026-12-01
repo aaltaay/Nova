@@ -49,7 +49,8 @@ export function normalizeCatalystVerdict(raw: unknown): CatalystVerdict | null {
       ? r.sources_answered.filter((s): s is string => typeof s === 'string')
       : undefined,
     n_items: finite(r.n_items) ?? undefined,
-    news_pending: r.news_pending === true,
+    // An explicit null is unknown (Nasdaq's halt list was not answering, #897) and stays null: never "no halt".
+    news_pending: r.news_pending === null ? null : r.news_pending === true,
     halt_code: text(r.halt_code),
     prior_session: normalizePriorSession(r.prior_session),
   };
