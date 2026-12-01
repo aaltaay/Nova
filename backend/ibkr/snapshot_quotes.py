@@ -73,12 +73,22 @@ def _log_budget_spent(budget_sec: float | None, answered: int, asked: int) -> No
     )
 
 
+# Why a call stopped before every chunk was asked, in plain words (``report["detail"]``).
+_STOP_WORDS: dict[str | None, str] = {
+    "budget": "IBKR had not answered every chunk when the budget ended",
+    "queue": "another IBKR request held the cold slot until the budget ended",
+    "slot_stuck": "the cold slot was not released inside the scheduler's own wait",
+    "preempted": "an open chart's history request took priority",
+}
+
+
 async def snapshot_quotes(
     symbols: list[str],
     *,
     timeout_sec: float = IBKR_QUOTE_BATCH_TIMEOUT_SEC,
     require_success: bool = False,
     budget_sec: float | None = None,
+    report: dict | None = None,
 ) -> dict[str, dict]:
     """Qualify + snapshot each symbol. Returns {symbol: {price, prev_close, open, volume}}.
 
@@ -87,11 +97,19 @@ async def snapshot_quotes(
     ``timeout_sec`` bounds a hung reqTickersAsync so table chunks stay responsive --
     each chunk of IBKR_COLD_SNAPSHOT_BATCH, not the call.
 
-    ``budget_sec`` bounds the whole call: the qualify and each chunk wait at most
-    what is left, no chunk starts after it, and what answered by then is returned
-    (said in the log). Off hours IBKR takes up to ~11 s a chunk, so HOD Momo's
-    40-symbol snapshot ran past the 25 s thread bridge every time and its answers
-    were thrown away with the cancelled call (#891).
+    ``budget_sec`` is one deadline for the whole call (at least half a second): the
+    qualify, the wait for the shared cold slot and each chunk wait at most what is
+    left of it, the clock is read again once the slot is held, no request is sent
+    at or after it, and what answered by then is returned (said in the log). Off
+    hours IBKR takes up to ~11 s a chunk, so HOD Momo's 40-symbol snapshot ran past
+    the 25 s thread bridge every time and its answers were thrown away with the
+    cancelled call; the slot's own 20 s wait and a half-second floor on a chunk's
+    wait then still let a queued chunk be sent after the budget (#891).
+
+    ``report``, when given, is filled with ``{asked, answered, stopped, detail}``:
+    ``stopped`` is ``None`` when every chunk was asked, else why not -- ``budget``,
+    ``queue`` (the slot was busy until the budget ended), ``slot_stuck``,
+    ``preempted``, ``timeout``, ``error``, ``not_connected``, ``no_contracts``.
 
     When ``require_success`` is True (discovery/movers paths), disconnect /
     timeout / API failure raises ``IbkrDiscoveryError`` instead of returning ``{}``
@@ -104,7 +122,7 @@ async def snapshot_quotes(
         return await on_ib(
             snapshot_quotes(
                 symbols, timeout_sec=timeout_sec, require_success=require_success,
-                budget_sec=budget_sec,
+                budget_sec=budget_sec, report=report,
             ),
             max(1.0, float(timeout_sec if budget_sec is None else budget_sec) + 5.0),
             label="snapshot_quotes",
@@ -112,8 +130,13 @@ async def snapshot_quotes(
     if not symbols:
         return {}
 
+    def _stopped(why: str | None, detail: str = "", *, answered: int = 0) -> None:
+        if report is not None:
+            report.update(asked=len(symbols), answered=answered, stopped=why, detail=detail)
+
     ib = _discovery._client.get_ib()
     if ib is None or not _discovery._load_ib_types():
+        _stopped("not_connected", "IBKR is not connected")
         if require_success:
             raise IbkrDiscoveryError("IBKR not connected for snapshot quotes")
         return {}
@@ -123,10 +146,13 @@ async def snapshot_quotes(
     budget_end = None if budget_sec is None else clock.time() + max(0.5, float(budget_sec))
 
     def _wait(cap: float) -> float:
-        """``cap``, or what is left of the budget when that is less (never under half a second)."""
+        """``cap`` (never under half a second), or what is left of the budget when that is less."""
         if budget_end is None:
             return max(0.5, float(cap))
-        return max(0.5, min(float(cap), budget_end - clock.time()))
+        return max(0.001, min(float(cap), budget_end - clock.time()))
+
+    def _spent() -> bool:
+        return budget_end is not None and clock.time() >= budget_end
 
     qualify_timeout = _discovery.IBKR_DISCOVERY_QUALIFY_TIMEOUT_SEC
     missing = [s for s in symbols if s not in _discovery._qualified_contracts]
@@ -158,25 +184,35 @@ async def snapshot_quotes(
 
     qualified = [c for s in symbols if (c := take_qualified_contract(s)) is not None]
     if not qualified:
+        _stopped("no_contracts", f"IBKR qualified none of the {len(symbols)} symbol(s)")
         if require_success:
             raise IbkrDiscoveryError(
                 f"no qualified contracts for {len(symbols)} snapshot symbol(s)"
             )
         return {}
 
-    from ibkr.ib_scheduler import ColdDropped, cold_slot
+    from ibkr import ib_scheduler as _scheduler
 
     tickers: list = []
+    why: str | None = None
     batch_n = max(1, int(IBKR_COLD_SNAPSHOT_BATCH))
     try:
         async with timed("ibkr.snapshot_quotes"):
             for i in range(0, len(qualified), batch_n):
-                if budget_end is not None and clock.time() >= budget_end:
+                if _spent():
                     _log_budget_spent(budget_sec, len(tickers), len(qualified))
+                    why = "budget"
                     break
                 chunk = qualified[i : i + batch_n]
                 try:
-                    async with cold_slot(label="snapshot_quotes", droppable=True):
+                    async with _scheduler.cold_slot(
+                        label="snapshot_quotes", droppable=True, deadline=budget_end,
+                    ):
+                        if _spent():
+                            # The wait for the slot used what was left: nothing is sent.
+                            _log_budget_spent(budget_sec, len(tickers), len(qualified))
+                            why = "queue"
+                            break
                         try:
                             got = await asyncio.wait_for(
                                 ib.reqTickersAsync(*chunk),
@@ -186,23 +222,37 @@ async def snapshot_quotes(
                                 tickers.extend(got)
                         finally:
                             _cancel_snapshot_tickers(ib, chunk)
-                except ColdDropped:
+                except _scheduler.ColdDropped:
                     logger.info(
                         "IBKR: snapshot_quotes dropped (%d remaining) -- interactive preempt",
                         len(qualified) - i,
                     )
+                    why = "preempted"
+                    break
+                except _scheduler.ColdDeadlinePassed:
+                    _log_budget_spent(budget_sec, len(tickers), len(qualified))
+                    why = "queue"
+                    break
+                except _scheduler.ColdSlotTimeout as exc:
+                    if budget_end is None:
+                        raise
+                    # A budgeted call keeps what answered; the stranded slot is the scheduler's to say.
+                    logger.warning("IBKR: snapshot_quotes stopped with %d chunk answer(s): %s", len(tickers), exc)
+                    why = "slot_stuck"
                     break
                 except asyncio.TimeoutError:
                     if budget_end is None:
                         raise
                     # A budgeted call keeps what answered; the chunk that ran out is asked next time.
                     _log_budget_spent(budget_sec, len(tickers), len(qualified))
+                    why = "budget"
                     break
     except asyncio.TimeoutError as exc:
         logger.warning(
             "IBKR: snapshot timeout (%.1fs) for %d symbols",
             timeout_sec, len(qualified),
         )
+        _stopped("timeout", f"a chunk did not answer in {timeout_sec:.1f}s")
         if require_success:
             raise IbkrDiscoveryError(
                 f"snapshot timeout ({timeout_sec:.1f}s) for {len(qualified)} symbols"
@@ -213,6 +263,7 @@ async def snapshot_quotes(
     except Exception as exc:
         detail = describe_exc(exc)
         logger.exception("IBKR: snapshot batch failed: %s", detail)
+        _stopped("error", detail)
         if require_success:
             raise IbkrDiscoveryError(f"snapshot failed: {detail}") from exc
         return {}
@@ -223,6 +274,7 @@ async def snapshot_quotes(
         quote = _quote_rows.quote_from_ticker(t) if sym else None
         if quote is not None:
             out[sym] = quote
+    _stopped(why, _STOP_WORDS.get(why, ""), answered=len(out))
     return out
 
 

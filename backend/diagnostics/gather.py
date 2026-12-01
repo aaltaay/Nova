@@ -29,6 +29,7 @@ from diagnostics import (
     collect_catalysts,
     collect_clips,
     collect_data_root,
+    collect_enrichment,
     collect_farms,
     collect_feed,
     collect_gateway,
@@ -144,6 +145,21 @@ def _market_data_inputs() -> dict[str, Any]:
         "depth_symbols": [s for s in _depth_state.subscribed_symbols() if _depth_state.is_live(s)],
         # This IBKR session's tape lines only (#562).
         "tape_symbols": _tape.live_symbols(),
+    }
+
+
+def _enrichment_inputs() -> dict[str, Any]:
+    from constants import HOD_MOMO_ENRICH_INTERVAL_SEC, IBKR_DISCOVERY_BRIDGE_TIMEOUT_SEC
+    from ibkr import background_quotes
+    from runtime_state import get_runtime_state
+
+    state = get_runtime_state()
+    return {
+        "status": background_quotes.status(),
+        # Three missed passes plus the longest one bridged call may take.
+        "stale_after_sec": 3 * float(HOD_MOMO_ENRICH_INTERVAL_SEC) + float(IBKR_DISCOVERY_BRIDGE_TIMEOUT_SEC),
+        "bridge_error": str(getattr(state, "ibkr_bridge_last_error", "") or ""),
+        "bridge_error_at": float(getattr(state, "ibkr_bridge_last_error_ts", 0.0) or 0.0) or None,
     }
 
 
@@ -295,6 +311,8 @@ def gather(*, ui_tag: str | None = None, now: float | None = None) -> dict[str, 
                   lambda: collect_feed.feed_rows(view=_feed_view(ts), now=ts))
     rows += _safe(DIAG_GROUP_MARKET_DATA, "market_data_farms", "IBKR data farms",
                   lambda: collect_farms.farm_rows(**_farm_inputs(ts)))
+    rows += _safe(DIAG_GROUP_MARKET_DATA, collect_enrichment.ROW_ID, collect_enrichment.ROW_TITLE,
+                  lambda: collect_enrichment.enrichment_rows(now=ts, **_enrichment_inputs()))
     rows += _safe(DIAG_GROUP_RECORDER, "recorder", "Recorder", lambda: collect_gateway.recorder_rows(**_recorder_inputs()))
     rows += _safe(DIAG_GROUP_RECORDER, "leaderboard_recorder", "Scanner board recorder",
                   lambda: collect_leaderboard.leaderboard_rows(**leaderboard_inputs()))
