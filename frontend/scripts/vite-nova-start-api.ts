@@ -202,6 +202,15 @@ function waitForHealth(previousInstanceId: string | undefined, timeoutMs = 45_00
   });
 }
 
+/**
+ * Why a script failed: its exit code and the last thing it said. Stop-NovaPorts.ps1 exits 1
+ * when the port it was asked to free still answers, and its last line says why (#1304).
+ */
+export function scriptFailure(scriptRel: string, code: number, said: string): string {
+  const last = said.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).pop();
+  return last ? `${scriptRel} exited ${code}: ${last}` : `${scriptRel} exited ${code}`;
+}
+
 function runPs1(scriptRel: string, args: string[] = []): Promise<void> {
   const script = path.join(repoRoot, scriptRel);
   return new Promise((resolve, reject) => {
@@ -211,13 +220,17 @@ function runPs1(scriptRel: string, args: string[] = []): Promise<void> {
       {
         cwd: repoRoot,
         windowsHide: true,
-        stdio: 'ignore',
+        stdio: ['ignore', 'pipe', 'ignore'],
       },
     );
+    let said = '';
+    child.stdout?.on('data', (chunk: Buffer) => {
+      said = (said + chunk.toString('utf8')).slice(-4000);
+    });
     child.on('error', reject);
-    child.on('exit', (code) => {
+    child.on('close', (code) => {
       if (code === 0 || code === null) resolve();
-      else reject(new Error(`${scriptRel} exited ${code}`));
+      else reject(new Error(scriptFailure(scriptRel, code, said)));
     });
   });
 }
