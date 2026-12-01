@@ -77,6 +77,9 @@ async def universe_enrichment_loop() -> None:
             universe = get_hod_momo_universe()
             if not universe:
                 logger.debug("HOD Momo enrichment: universe empty, skipping")
+                from ibkr import background_quotes as _passes
+
+                _passes.note_idle("the HOD Momo universe is empty")
                 continue
 
             symbols = list(universe)
