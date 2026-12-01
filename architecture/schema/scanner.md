@@ -193,6 +193,53 @@ premarket); and a surge seed that found no stored bars is asked again every
 the setup scanner's IBKR history seeds the buffer and the session high once it
 lands (181 names stayed live-only all day).
 
+## HOD Momo's background quote pass: one deadline, and how it went (#891)
+
+Every `HOD_MOMO_ENRICH_INTERVAL_SEC` (30 s) the enrichment loop backfills volume,
+change and RVOL for the HOD Momo active set (owner `ibkr/background_quotes.py`):
+a name with a live Level 1 line is read from it; of the rest at most
+`HOD_MOMO_ENRICH_SNAPSHOT_MAX` (10), the longest since their last try first, go to
+`ibkr.discovery.snapshot_quotes(budget_sec=HOD_MOMO_ENRICH_SNAPSHOT_BUDGET_SEC)`
+(18 s, inside the 25 s thread bridge). Live prices never come from this pass.
+
+- **One deadline.** `budget_sec` (at least 0.5 s) is one deadline for the whole
+  call: the contract qualify, the wait for the shared cold slot
+  (`ib_scheduler.cold_slot(deadline=...)`, which ends that wait with
+  `ColdDeadlinePassed` instead of its own 20 s) and each chunk's wait take at most
+  what is left of it; the clock is read again once the slot is held; no request is
+  sent at or after it. Whatever answered by then is returned, whether the call
+  stopped on the budget, a busy slot, a slot the scheduler called stranded, or an
+  open chart's history request (`ColdDropped`). Before, a chunk queued behind
+  another cold request, or started inside the last half second, was still sent
+  after the budget, and a slow chunk plus a queued one could reach the bridge's
+  ceiling and lose every answer. A caller that passes no budget is unchanged: each
+  chunk waits `timeout_sec`, the slot wait is the scheduler's, and a timeout
+  answers `{}` (or raises with `require_success`).
+- **`report`** (optional out-parameter of `snapshot_quotes`): `{asked, answered,
+  stopped, detail}`; `stopped` is `null` when every chunk was asked, else
+  `budget` | `queue` | `slot_stuck` | `preempted` | `timeout` | `error` |
+  `not_connected` | `no_contracts`.
+- **The pass record** (`background_quotes.status()`, process memory): `{passes,
+  last: {at, outcome, stopped, detail, symbols, live, asked, answered, waiting,
+  elapsed_sec} | null, last_ok_at, last_failure: {at, stopped, detail} | null,
+  failing_since, failures_in_a_row, recovered_at, recovered_after}`; every time
+  is epoch seconds or `null` when it has not happened since this backend started.
+  `outcome` is `ok` (every name of this turn was asked), `partial` (stopped early
+  with answers), `deferred` (gave way to a chart or a busy slot with none),
+  `failed` (no answer inside the budget, IBKR not connected, an error, or
+  `stopped: "bridge"`: the bridged call timed out, was refused, or its session
+  reconnected under it, so its result was dropped) or `idle` (the universe is
+  empty). Only `ok` and `partial` end a run of failures and set `recovered_at`.
+- **`/api/diagnostics`** adds the `hod_enrichment` row (group `market_data`):
+  `ok` for a whole, partial or deferred pass, with the counts, the reason and its
+  age, and "recovered ... after N failed passes" for 30 minutes; `warn` for a
+  failed pass, with the reason, how many in a row, when the last good pass was
+  ("unknown" when there was none) and `since` the first of the run; `off` when
+  there is nothing to enrich or IBKR is not connected; `unknown`, saying why,
+  before the first pass and when none has finished for three intervals plus the
+  bridge wait. The row is a fact for the checklist: nothing reads it, or the
+  record, to permit or refuse an order.
+
 ## Float credibility and short-interest dates (#532)
 
 Every float and short-interest figure is Yahoo's (`fundamentals.py`). The
