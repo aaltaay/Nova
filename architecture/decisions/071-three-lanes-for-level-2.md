@@ -174,6 +174,10 @@ working on the desktop". Asked what each word means, they chose:
      shown, its document made visible) or its words are clicked, and with `front=0` when one `GET /api/ibkr/lanes`
      poll per window (every 5 s while a pane waits) finds Claude's or the bots' lane on its stock -- so viewing their
      line never moves yours. The order lock, the heat map and the phone say the same without the click.
+     Coming to the front counts once even when it happens before the lane frame arrives (#1333): a pane whose socket
+     was asked with `front=0`, had given no line yet, and was brought to the front before that socket said "no lane"
+     asks once with `front=1` when it does. A socket asked from the front, or one that gave its line first, never
+     does: that pane is simply in front.
    - Records' switch card keeps On / Off for today / Off and says what the lanes record ("On. Recording XLAB (your
      lane)."); a recording's row and the REC chip's card say whose lane keeps it. A lane's planned stop
      (`reason: "lane"`) is quiet like the operator's own, never a toast and never a "missing" gap.

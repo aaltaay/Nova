@@ -211,6 +211,7 @@ export function useIbkrDepth(symbol: string | null, uiActive = true, options: De
     function connect(front = inFront()) {
       if (!mountedRef.current) return;
       frontNow = front;
+      line.asked(front);
       const params = `?${traderTab ? 'tab=1&' : ''}front=${front ? 1 : 0}`;
       const ws = new WebSocket(`${WS_BASE_URL}/ws/ibkr/depth/${symKey}${params}`);
       wsRef.current = ws;
@@ -232,6 +233,7 @@ export function useIbkrDepth(symbol: string | null, uiActive = true, options: De
           const msgSym = typeof msg.symbol === 'string' ? msg.symbol.toUpperCase() : null;
           if (msgSym != null && msgSym !== symKey) return;
           if (msg.type === 'subscribed' || msg.type === 'book' || msg.type === 'error') line.answered();
+          if (msg.type === 'subscribed' || msg.type === 'book') line.served();
 
           if (msg.type === 'beat') {
             // ADR 045: the newest version as of the backend's `now` -- freshness only, never a render.

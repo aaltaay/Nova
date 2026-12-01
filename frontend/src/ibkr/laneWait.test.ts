@@ -116,6 +116,50 @@ describe('LaneWait', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('a socket asked from behind whose pane came to the front before its lane frame asks once with front=1 (#1333)', () => {
+    const w = make();
+    w.asked(false);                              // the backoff reconnected while the page still read hidden
+    inFront = true;
+    w.wake();                                    // the page woke: nothing waits yet
+    expect(asked).toEqual([]);
+    w.wait(FRAME);                               // the lane frame arrives after the wake
+    expect(w.closed()).toBe(true);
+    expect(asked).toEqual([true]);
+    expect(w.waiting?.you).toBe('TGHL');         // the words stay until that socket answers
+    w.asked(true);
+    w.wait(FRAME);                               // refused again: it asked once, now it waits to be brought
+    expect(w.closed()).toBe(true);
+    expect(asked).toEqual([true]);
+    w.dispose();
+  });
+
+  it('a pane simply in front never asks by itself: asked from the front, or served before it came to the front', () => {
+    inFront = true;
+    const front = make();
+    front.asked(true);
+    front.wake();
+    front.wait(FRAME);
+    front.closed();
+
+    const served = make('DEF');
+    served.asked(false);
+    served.served();                             // its line came: a later wake is not a wake onto a refusal
+    served.wake();
+    served.wait(FRAME);
+    served.closed();
+
+    const behind = make('GHI');
+    behind.asked(false);
+    inFront = false;
+    behind.wake();                               // a visibility change that leaves it behind
+    inFront = true;
+    behind.wait(FRAME);
+    behind.closed();
+
+    expect(asked).toEqual([]);
+    [front, served, behind].forEach(x => x.dispose());
+  });
+
   it('an ask that closes unanswered hands back to the backoff', () => {
     inFront = true;
     const w = make();

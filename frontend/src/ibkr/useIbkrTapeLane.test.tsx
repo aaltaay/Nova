@@ -136,8 +136,39 @@ describe('useIbkrTape on a stock no lane is on', () => {
     });
     container.remove();
     resetLaneWatchForTests();
+    delete (document as unknown as Record<string, unknown>).visibilityState;   // jsdom's own again
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  /** The page goes behind (a sleeping phone, a covered window) or comes back to the front. */
+  function page(state: 'hidden' | 'visible') {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+  }
+
+  it('woken before their lane frames arrived, Level 2 and Time & Sales ask for your lane once, together (#1333)', async () => {
+    page('hidden');
+    renderTab(true);                                         // both asked for while the page slept
+    page('visible');                                         // the page wakes: nothing waits yet
+    expect(sockets()).toHaveLength(2);
+    noLane(depthSockets()[0], DEPTH_LANE);                   // ... and only now the sockets say no lane is on ABC
+    noLane(tapeSockets()[0]);
+    expect(depthSockets().map((s) => s.url.split('?')[1])).toEqual(['tab=1&front=0', 'tab=1&front=1']);
+    expect(tapeSockets().map((s) => s.url.split('?')[1])).toEqual(['tab=1&front=0', 'tab=1&front=1']);
+    act(() => {
+      depthSockets()[1].frame({ type: 'subscribed', symbol: 'ABC' });
+      tapeSockets()[1].frame({ type: 'subscribed', symbol: 'ABC' });
+    });
+    expect(depth?.laneWait).toBeNull();
+    expect(tape?.laneWait).toBeNull();
+    noLane(depthSockets()[1], DEPTH_LANE);                   // your lane leaves later: the panes are simply in front
+    noLane(tapeSockets()[1]);
+    fetchMock.mockResolvedValue(lanesAnswer('TGHL'));
+    await wait(60_000);
+    expect(sockets()).toHaveLength(4);
   });
 
   it('says it is a Trader tab, and whether it is the tab in front', () => {

@@ -10,6 +10,12 @@
  * - the shared lanes poll finds a lane on its stock (Claude's or the brain's came to it): the socket opens with
  *   `front=0`, so your lane stays where it is.
  * The words stay up until that socket answers; one that closes unanswered hands over to the backoff.
+ *
+ * One wake can come before there is anything to wake (#1333): a socket asked with `front=0` while the page still
+ * read hidden, the page shown a moment later, and only then the lane frame. The wait remembers that the pane came
+ * to the front while that socket had not yet given a line, and asks once with `front=1` when the frame closes it.
+ * A socket asked from the front, or one that gave its line before the pane came to the front, remembers nothing:
+ * that pane is simply in front.
  * useIbkrDepth and useIbkrTape each keep one, so a Trader tab's Level 2 and Time & Sales come back together.
  */
 import { LANE_BRING_EVENT, LANE_WAIT_POLL_MS, laneWaitNone, laneWaitPlain, laneWaitYours } from '../constantGroups/market_ui';
@@ -63,6 +69,10 @@ export class LaneWait {
   private waitingNow: LaneWaitWords | null = null;
   // The socket asking for the line again is open: the words stay until it answers.
   private asking = false;
+  // The socket now open was asked with `front=0` and has not given a line yet.
+  private behind = false;
+  // ... and the pane came to the front since: the operator's wake arrived before the lane frame (#1333).
+  private wokeBehind = false;
   private unwatch: (() => void) | null = null;
   private readonly onVisibility = (): void => this.wake();
   private readonly onBring = (e: Event): void => {
@@ -84,6 +94,18 @@ export class LaneWait {
   /** The words while the pane waits for a lane; null while it has its line. */
   get waiting(): LaneWaitWords | null {
     return this.waitingNow;
+  }
+
+  /** A socket was just asked for; `front` is what it was asked with. */
+  asked(front: boolean): void {
+    this.behind = !front;
+    this.wokeBehind = false;
+  }
+
+  /** The socket gave its line: a wake from here on is a pane simply in front. */
+  served(): void {
+    this.behind = false;
+    this.wokeBehind = false;
   }
 
   /** The socket read the lane frame: no lane is on this stock (the socket closes next). */
@@ -112,13 +134,21 @@ export class LaneWait {
       this.waitingNow = null;
       return false;
     }
+    if (this.wokeBehind) {
+      // The pane was brought to the front before this frame arrived: that wake is answered now, once.
+      this.wokeBehind = false;
+      this.ask(true);
+      return true;
+    }
     this.watch();
     return true;
   }
 
   /** The pane came to the front (shown, or the document became visible): your lane comes here. */
   wake(): void {
-    if (this.waitingNow && this.hooks.inFront()) this.ask(true);
+    if (!this.hooks.inFront()) return;
+    if (this.waitingNow) this.ask(true);
+    else if (this.behind) this.wokeBehind = true;   // nothing waits yet: kept for a lane frame still on its way
   }
 
   /** The operator clicked the words: your lane comes here. */
@@ -132,6 +162,8 @@ export class LaneWait {
     this.stopWatch();
     this.waitingNow = null;
     this.asking = false;
+    this.behind = false;
+    this.wokeBehind = false;
   }
 
   private ask(front: boolean): void {

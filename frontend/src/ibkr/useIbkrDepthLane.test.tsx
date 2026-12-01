@@ -94,6 +94,14 @@ describe('useIbkrDepth on a stock no lane is on', () => {
 
   const sockets = () => FakeWebSocket.instances;
 
+  /** The page goes behind (a sleeping phone, a covered window) or comes back to the front. */
+  function page(state: 'hidden' | 'visible') {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+  }
+
   beforeEach(() => {
     FakeWebSocket.instances = [];
     latest = null;
@@ -112,8 +120,37 @@ describe('useIbkrDepth on a stock no lane is on', () => {
     });
     container.remove();
     resetLaneWatchForTests();
+    delete (document as unknown as Record<string, unknown>).visibilityState;   // jsdom's own again
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it('woken before its lane frame arrived, it asks for your lane once (#1333)', async () => {
+    page('hidden');
+    render(true);                                            // the phone's pane, asked for while the page slept
+    expect(sockets()[0].url).toContain('front=0');
+    page('visible');                                         // the page wakes: nothing waits yet
+    expect(sockets()).toHaveLength(1);
+    noLane(sockets()[0]);                                    // ... and only now the socket says no lane is on ABC
+    expect(sockets()).toHaveLength(2);
+    expect(sockets()[1].url).toContain('/ws/ibkr/depth/ABC?tab=1&front=1');
+    expect(latest?.laneWait).toMatchObject({ you: 'TGHL' }); // the words stay until it answers
+    noLane(sockets()[1]);                                    // refused again, in front: it asked once
+    fetchMock.mockResolvedValue(lanesAnswer('TGHL'));
+    await wait(60_000);
+    expect(sockets()).toHaveLength(2);
+    expect(latest?.laneWait).toMatchObject({ you: 'TGHL' });
+  });
+
+  it('a line that was served before the page woke never asks by itself when your lane leaves later', async () => {
+    page('hidden');
+    render(true);
+    act(() => sockets()[0].frame({ type: 'subscribed', symbol: 'ABC' }));
+    page('visible');                                         // from here the pane is simply in front
+    noLane(sockets()[0]);
+    fetchMock.mockResolvedValue(lanesAnswer('TGHL'));
+    await wait(60_000);
+    expect(sockets()).toHaveLength(1);
   });
 
   it('says it is a Trader tab, and whether it is the tab in front', () => {

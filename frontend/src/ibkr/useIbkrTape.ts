@@ -203,6 +203,7 @@ export function useIbkrTape(symbol: string | null, uiActive = true, options: Tap
     function connect(front = inFront()) {
       if (!mountedRef.current) return;
       frontNow = front;
+      line.asked(front);
       const held = recent > 0 ? `&recent=${recent}${lastSeqRef.current != null ? `&after=${lastSeqRef.current}` : ''}` : '';
       const params = `?${traderTab ? 'tab=1&' : ''}front=${front ? 1 : 0}${held}`;
       const ws = new WebSocket(`${WS_BASE_URL}/ws/ibkr/tape/${symKey}${params}`);
@@ -225,6 +226,7 @@ export function useIbkrTape(symbol: string | null, uiActive = true, options: Tap
           if (msg.type === 'subscribed' || msg.type === 'print' || msg.type === 'prints' || msg.type === 'error') {
             line.answered();
           }
+          if (msg.type === 'subscribed' || msg.type === 'print' || msg.type === 'prints') line.served();
 
           // The order gate's own answer for this stock (ADR 045 amendment 2026-10-14): the ticket locks with it.
           if (msg.type === 'gate') {
