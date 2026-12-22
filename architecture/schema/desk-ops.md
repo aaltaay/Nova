@@ -433,6 +433,26 @@ an unreadable event log is never read as "no restart". While a 2FA prompt is
 open, `/api/diagnostics`'s `gateway_ibc_login` row carries it as
 `evidence.relogin` and leads its `cause` with `text`.
 
+**The weekly login, asked for on Sunday evening** (`ibkr/weekly_login.py`). IBKR ends every
+saved login at the start of its week, Sunday 01:00 ET; the Gateway that runs works on until its
+own 11:45 PM restart that night, is refused, and asks for the phone at 02:40 on Monday
+(10/19, 10/26, 11/30, 12/07 and 12/21 -- the last was approved at 10:58, so the desk had no
+premarket prices). A login made after the reset is that week's: the one of Sunday 2026-11-08
+carried seven nightly restarts in a row. `NOVA_WEEKLY_LOGIN_AT` (`HH:MM`, 08:00 to 22:00 New York
+time) has Nova ask on Sunday from that time instead; not set, the default, or not such a time
+is off, and the loop is not started. It asks when no Gateway has its API port open, or the one
+that has was started before the reset: the same fresh login the desk's button starts, a
+`weekly_login` line in the Gateway trail and one notification to the phone. Two requests a
+Sunday at most, 45 minutes apart, none from 23:30 and none while a prompt opened by someone else
+is still good; nobody but the operator's phone approves one. `weekly-login.json` in the operator
+cache is written before each request, so a restart cannot ask again: `{schema_version: 1,
+sunday: "YYYY-MM-DD", tries: number[]}` (epoch seconds; another Sunday starts a new count; a file
+that cannot be read, or of another version, asks nothing and is logged). The row's
+`evidence.weekly_login` is `{at: "HH:MM" | null, problem: string | null, last: string | null}`:
+the time set; what is wrong with one Nova cannot read, and the row then warns with it; and what
+the last check said (`ask`, `logged_in`, `waiting`, `tries_used`, `prompt_open`, `not_sunday`,
+`too_early`, `too_late`, `gateway_start_unknown`, `count_unreadable`, `ibkr_off`, `off`).
+
 `tools/premarket_verify.py` (read-only) answers #14's two criteria:
 `{schema_version: 1, generated_at, days, morning_runs: [{date, started,
 unattended, result: "PASS" | "FAIL" | null, failed_leg}], missed_mornings:
@@ -1424,18 +1444,19 @@ window's own default).
 | New leader | a name the hot list's leaders rule just added (`hot_list.service.add_auto`); once per stock per day | the chosen days and hours |
 | Fill | a fill on Paper (`practice.broker`) or Live (`execDetailsEvent`); never Sim; once per fill id | any time |
 | Loss limit | the daily loss limit's warning and its stop (`loss_limit.watch`), on Live and Paper; never Sim | any time |
+| Sunday's IBKR login | Nova just asked for this week's login (`ibkr.weekly_login`; at most twice a Sunday). No switch of its own: setting `NOVA_WEEKLY_LOGIN_AT` is the switch | any time |
 
 The memory of what was sent is the trading day's (04:00 New York time) and lives in the process: a backend
 restart forgets it, so a stock may notify again inside its 15 minutes after a restart.
 
 **A notification** is JSON scrambled for one phone (RFC 8291, `aes128gcm`): `{title, body, tag, hash, at}`.
-`hash` is the phone page's route a tap opens (`#/trade/SYM`; `#/account` for the loss limit; `#/notify` for
-a test); `tag` lets a newer one about the same thing replace the older; `at` is epoch seconds. A fact the
+`hash` is the phone page's route a tap opens (`#/trade/SYM`; `#/account` for the loss limit and Sunday's
+login; `#/notify` for a test); `tag` lets a newer one about the same thing replace the older; `at` is epoch seconds. A fact the
 event does not carry is left out. The page's worker (`frontend/public/phone/sw.js`, scope `/phone/`, no fetch
 handler) shows it and, on a tap, tells the open page the hash or opens `/phone.html` + hash.
 
 **Sending** (`phone_notify/sender.py`): one https POST per phone to its push address, with `TTL` (600 s for a
-market alert, 6 hours for a fill or the loss limit), `Urgency: high`, and an RFC 8292 token signed by the
+market alert or Sunday's login, 6 hours for a fill or the loss limit), `Urgency: high`, and an RFC 8292 token signed by the
 PC's key, good for 12 hours and for that push service only. A push address is taken only on `https`, port
 443, and one of three hosts by exact name (`fcm.googleapis.com`, `updates.push.services.mozilla.com`,
 `web.push.apple.com`); the PC posts to the address rebuilt on the list's own host name (`sender.push_url`),

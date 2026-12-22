@@ -12,6 +12,7 @@ The rules are the operator's settings and the desk's own toast rules (ADR 044), 
 - A new leader: once per stock per day.
 - Fills and the loss limit: Live and Paper. A Sim replay is another day's market and never notifies.
   A fill that carries an id is said once, however often its producer hands it over.
+- Sunday's IBKR login: always. The operator set the time Nova asks at (``ibkr.weekly_login``), so asking is the switch.
 
 Every "no" carries its reason, so a test (and the log) can say why a notification did not go.
 """
@@ -27,6 +28,7 @@ from phone_notify.constants_phone_notify import (
     HOD_MODE_ALL,
     HOD_MODE_OFF,
     KIND_FILL,
+    KIND_GATEWAY_LOGIN,
     KIND_HOD,
     KIND_LEADER,
     KIND_LOSS_LIMIT,
@@ -91,7 +93,7 @@ class Gate:
         """``SEND``, or the reason the event is held back. A ``SEND`` is remembered: asking twice sends once."""
         self._roll(now)
         symbol = str(event.get("symbol") or "").strip().upper()
-        if kind == KIND_TEST:
+        if kind in (KIND_TEST, KIND_GATEWAY_LOGIN):
             return SEND
         if kind == KIND_HOD:
             mode = settings.get("hod_momo")

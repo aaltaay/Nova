@@ -1,8 +1,9 @@
-"""Tunables for explaining why IB Gateway needed a full login (#14).
+"""Tunables for IB Gateway's full (phone) logins (#14): why one was needed, and asking for the weekly one.
 
 Owners: ``ibkr/windows_restarts.py`` (reads Windows restart and sign-in
-events) and ``ibkr/relogin_reason.py`` (pure explanation). Consumers: the
-diagnostics Gateway rows and ``tools/premarket_verify.py``.
+events), ``ibkr/relogin_reason.py`` (pure explanation) and
+``ibkr/weekly_login.py`` (Sunday's login). Consumers: the diagnostics Gateway
+rows and ``tools/premarket_verify.py``.
 """
 from __future__ import annotations
 
@@ -82,3 +83,20 @@ PREMARKET_EVIDENCE_DAYS_DEFAULT = 7
 # inherited DAYOFWEEK when ``wmic`` prints nothing, so Nova sets it on every
 # launch it makes.
 IBC_DAYOFWEEK_ENV = "DAYOFWEEK"
+
+# This week's login, asked for on Sunday evening (``ibkr/weekly_login.py``).
+# The operator's time, "HH:MM" New York time; not set: Nova asks for nothing.
+WEEKLY_LOGIN_AT_ENV = "NOVA_WEEKLY_LOGIN_AT"
+WEEKLY_LOGIN_FILE = "weekly-login.json"
+# IBKR ends every saved login at the start of its week: Sunday 01:00 New York time.
+WEEKLY_LOGIN_RESET_HOUR = 1
+# The times that can be set, and when Sunday's asking ends: before the Gateway's
+# own 11:45 PM restart, which would end a prompt still open.
+WEEKLY_LOGIN_EARLIEST_MIN = 8 * 60
+WEEKLY_LOGIN_LATEST_MIN = 22 * 60
+WEEKLY_LOGIN_END_MIN = 23 * 60 + 30
+# Two prompts a Sunday at most, 45 minutes apart: a retry loop got the account's
+# logins limited by IBKR twice on 2026-08-20.
+WEEKLY_LOGIN_TRIES = 2
+WEEKLY_LOGIN_RETRY_SEC = 45 * 60
+WEEKLY_LOGIN_TICK_SEC = 60.0

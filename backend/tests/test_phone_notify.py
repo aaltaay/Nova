@@ -21,6 +21,7 @@ from phone_notify import gate as gate_rules
 from phone_notify import hooks, sender, store, vapid, webpush, words
 from phone_notify.constants_phone_notify import (
     KIND_FILL,
+    KIND_GATEWAY_LOGIN,
     KIND_HOD,
     KIND_LEADER,
     KIND_LOSS_LIMIT,
@@ -30,6 +31,8 @@ from phone_notify.constants_phone_notify import (
     NOTIFY_HOD_QUIET_SEC,
     NOTIFY_KEY_ENV,
     NOTIFY_MAX_DEVICES,
+    NOTIFY_TTL_ACCOUNT_SEC,
+    NOTIFY_TTL_MARKET_SEC,
     REASON_BAD_ADDRESS,
     REASON_BAD_SETTINGS,
     REASON_NO_DEVICE,
@@ -410,6 +413,23 @@ def test_leaders_fills_and_the_loss_limit_are_handed_over(sent):
         "NBIG joined the top 3 Gainers", "NEBX joined the top 3 Gainers", "Filled · Bought 100 GP at 3.21",
         "Filled · Sold 1 GP at 3.40", "Loss limit warning · Paper"]
     assert sent[2][1]["body"] == "Paper · You"
+
+
+def test_sundays_login_is_said_whatever_the_switches_and_the_hours(sent, monkeypatch):
+    """The operator set the time Nova asks at: the request itself is the switch (``ibkr.weekly_login``)."""
+    from phone_notify import gate
+
+    assert gate.Gate().decide(KIND_GATEWAY_LOGIN, {}, settings=NOTIFY_DEFAULT_SETTINGS, now=at("2026-12-20 19:00")) == gate.SEND
+    first, second = words.gateway_login(last=False), words.gateway_login(last=True)
+    assert first["title"] == "Approve this week's IBKR login" and "3 minutes" in first["body"]
+    assert "Last request tonight" not in first["body"] and "Last request tonight" in second["body"]
+    tell("gateway_login", last=True)                                       # as ibkr.weekly_login says it
+    assert sent == [(KIND_GATEWAY_LOGIN, second)]
+    lives: list[float] = []
+    monkeypatch.setattr(sender, "deliver", lambda message, ttl: lives.append(ttl) or {"ok": True, "sent": 1, "failed": 0, "gone": 0, "error": None})
+    hooks._deliver(KIND_GATEWAY_LOGIN, first)
+    hooks._deliver(KIND_FILL, first)
+    assert lives == [NOTIFY_TTL_MARKET_SEC, NOTIFY_TTL_ACCOUNT_SEC]        # a prompt good for minutes is not kept for hours
 
 
 def test_a_live_fill_is_read_inside_the_guard_whatever_ibkr_handed_over(sent):

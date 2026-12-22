@@ -99,6 +99,12 @@ def gateway_rows(
     else:
         i_state, i_detail = DIAG_STATE_OK, "IBC launcher present; no 2FA prompt pending"
         i_cause, i_fix = "Login automation is available.", "Nothing to do."
+        weekly = ibc.get("weekly_login") or {}
+        if weekly.get("problem"):
+            i_state, i_cause = DIAG_STATE_WARN, f"{weekly['problem']}."
+            i_fix = "Write it as HH:MM (New York time) in .env, then Reload backend."
+        elif weekly.get("at"):
+            i_detail += f"; Nova asks for the weekly login on Sunday at {weekly['at']} ET"
     relogin_text = str((ibc.get("relogin") or {}).get("text") or "")
     if (stale or pending) and relogin_text:
         # Why the saved login was lost (a PC restart, a fresh start) -- the

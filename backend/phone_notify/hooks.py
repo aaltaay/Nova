@@ -21,14 +21,15 @@ from phone_notify import gate as gate_rules
 from phone_notify import sender, store, words
 from phone_notify.constants_phone_notify import (
     KIND_FILL,
+    KIND_GATEWAY_LOGIN,
     KIND_HOD,
     KIND_LEADER,
     KIND_LOSS_LIMIT,
     KIND_SETUP,
     KIND_TEST,
     NOTIFY_ACCOUNT_VENUES,
-    NOTIFY_MARKET_KINDS,
     NOTIFY_SETUP_STAGES,
+    NOTIFY_SHORT_LIVED_KINDS,
     NOTIFY_TTL_ACCOUNT_SEC,
     NOTIFY_TTL_MARKET_SEC,
 )
@@ -64,7 +65,7 @@ def _how(symbol: str) -> str | None:
 
 def _deliver(kind: str, message: dict[str, Any]) -> dict[str, Any]:
     global _last_sent
-    ttl = NOTIFY_TTL_MARKET_SEC if kind in NOTIFY_MARKET_KINDS else NOTIFY_TTL_ACCOUNT_SEC
+    ttl = NOTIFY_TTL_MARKET_SEC if kind in NOTIFY_SHORT_LIVED_KINDS else NOTIFY_TTL_ACCOUNT_SEC
     try:
         result = sender.deliver(message, ttl=ttl)
     except Exception as exc:
@@ -167,6 +168,11 @@ def loss_limit_mark(*, account: str, line: str, mark: str, loss: Any, limit: Any
     """The daily loss limit warned or tripped (``loss_limit.watch``)."""
     event = {"venue": account, "line": line, "mark": mark, "loss": loss, "limit": limit, "auto_sell": auto_sell}
     return offer(KIND_LOSS_LIMIT, event, lambda: words.loss_limit(event))
+
+
+def gateway_login(*, last: bool) -> str:
+    """Nova just asked IBKR for this week's login (``ibkr.weekly_login``). ``last``: no other request tonight."""
+    return offer(KIND_GATEWAY_LOGIN, {}, lambda: words.gateway_login(last))
 
 
 def send_test() -> dict[str, Any]:

@@ -80,6 +80,7 @@ def _gateway_inputs() -> dict[str, Any]:
     from ibkr import port_diagnostics as _ports
     from ibkr import second_factor as _second_factor
     from ibkr import session_errors as _se
+    from ibkr import weekly_login as _weekly_login
     from ibkr.gateway_paths import _ibc_launcher
 
     enabled = _client.is_enabled()
@@ -98,6 +99,7 @@ def _gateway_inputs() -> dict[str, Any]:
         "second_factor_age_sec": sf.age_sec,
         "second_factor_stale": sf.stale,
         "launcher_present": _ibc_launcher() is not None,
+        "weekly_login": _weekly_login.status(),
     }
     if sf.pending or sf.stale:
         # Only while a phone prompt is open: why the saved login was lost.

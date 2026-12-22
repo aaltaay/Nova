@@ -35,9 +35,12 @@ KIND_SETUP = "setup"
 KIND_LEADER = "new_leader"
 KIND_FILL = "fill"
 KIND_LOSS_LIMIT = "loss_limit"
+KIND_GATEWAY_LOGIN = "gateway_login"
 KIND_TEST = "test"
 # The kinds the operator's hours hold back; the others come at any time.
 NOTIFY_MARKET_KINDS = (KIND_HOD, KIND_SETUP, KIND_LEADER)
+# News for minutes only: a market alert, and a login prompt IBKR itself drops after three.
+NOTIFY_SHORT_LIVED_KINDS = (*NOTIFY_MARKET_KINDS, KIND_GATEWAY_LOGIN)
 
 HOD_MODE_OFF = "off"
 HOD_MODE_STARS = "stars"
