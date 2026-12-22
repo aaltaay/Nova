@@ -332,6 +332,22 @@ on the screen changes.
 - **Not decided here:** the brain deciding anything from this book. It stays watch-only until a version trained on
   the desk's own inputs passes its bar.
 
+## Amendment 6 (2026-12-22): long only is the door's own rule, and a close covers too
+
+Decision 7 says Claude and the brain are long only, and until now only their own order forms kept it: each sends a
+BUY and nothing else. The operator, 2026-12-22: "shorts are dangerous". So the rule moves to the one door every order
+passes, and the brain's seat stops assuming that what it holds is a long.
+
+- **The door refuses a short from either AI trader** (`TRADER_LONG_ONLY`, `traders.door`), On or Off, on every
+  venue, whatever sent it. Opening that takes an amendment here first, as decision 7 already says.
+- **A close closes what is there.** The brain's close and its flat by sold shares held long and passed over a short:
+  they cancelled its buy stop, bought nothing back and answered that they had closed. Now a long is sold and a short
+  is bought back, as the day cover and the loss lines do. No way to that state is known; the seat no longer depends
+  on it.
+- **The stream says a short in words** ("Sold short 500 XLAB", "Bought back 500 XLAB; flat"). A short bought back
+  used to fail that pass of the brain's watcher, which lost the line and skipped flat by until the next pass.
+- **Its stop still only moves up**, so a short's buy stop cannot be moved through the brain's door at all.
+
 ## Consequences
 
 - Each trader's record is its own, and a takeover never moves P&L between records.

@@ -10,7 +10,7 @@ API key and the brain's own ``X-Nova-Brain-Session`` id, and all but ``claim`` n
 - ``POST /api/brain/order``      a long bracket inside its limits
 - ``POST /api/brain/stop``       raise its resting stop
 - ``POST /api/brain/cancel``     cancel one of its own working orders
-- ``POST /api/brain/close``      cancel its orders on a stock and sell its shares there at market
+- ``POST /api/brain/close``      cancel its orders on a stock and close its shares there at market
 """
 from __future__ import annotations
 

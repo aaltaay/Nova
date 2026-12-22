@@ -598,6 +598,23 @@ def test_the_short_check_route_lists_every_rule_and_places_nothing(paper) -> Non
     assert paper.broker.ledger.events == []
 
 
+@pytest.mark.parametrize("line,fresh,sizes", [
+    ({"bid": 3.99, "bidSize": 700.0, "ask": 4.01, "askSize": 200.0}, True, (700.0, 200.0)),
+    ({"bid": 3.98, "bidSize": 700.0, "ask": 4.01, "askSize": 200.0}, True, (None, 200.0)),    # another price's size
+    ({"bid": 3.99, "bidSize": float("nan"), "ask": 4.01, "askSize": 0.0}, True, (None, None)),
+    ({"bid": 3.99, "bidSize": 700.0, "ask": 4.01, "askSize": 200.0}, False, (None, None)),
+    (None, True, (None, None)),
+])
+def test_the_short_check_says_the_shares_standing_at_the_bid_and_the_ask(paper, monkeypatch, line, fresh, sizes) -> None:
+    from ibkr import ticks
+
+    monkeypatch.setattr(ticks, "get_ticker", lambda symbol: SimpleNamespace(**line) if line else None)
+    monkeypatch.setattr(ticks, "is_fresh", lambda symbol, age: fresh)
+    facts = asyncio.run(short_routes.get_short_check(SYMBOL, qty=500, price=4.00, stop=4.20, target=None))["facts"]
+    assert (facts["bid"], facts["ask"]) == (3.99, 4.01)
+    assert (facts["bid_size"], facts["ask_size"]) == sizes
+
+
 def test_a_replay_shorts_only_on_borrow_recorded_then(monkeypatch) -> None:
     from short_sale import borrow_log
 

@@ -21,6 +21,7 @@ from datetime import datetime
 from typing import Any
 
 from constants import IBKR_SHORTABILITY_TTL_SEC
+from constants_practice import PRACTICE_LIVE_FRESH_SEC
 from short_sale import halts, ssr, whatif
 from short_sale.hours import ET, clock, venue_now
 
@@ -42,6 +43,8 @@ class Facts:
     ask: float | None
     last: float | None
     whatif_error: str | None = None  # why IBKR gave no what-if for the short (a cash account refuses it)
+    bid_size: float | None = None    # shares standing at ``bid`` and at ``ask``; None when not known (``_sizes``)
+    ask_size: float | None = None
 
 
 def is_replay(venue: str) -> bool:
@@ -97,6 +100,21 @@ def _quote(venue: str, symbol: str) -> tuple[float | None, float | None, float |
         return None, None, None
 
 
+def _sizes(symbol: str, bid: float | None, ask: float | None) -> tuple[float | None, float | None]:
+    """The shares IBKR's Level 1 shows at ``bid`` and at ``ask``. None for a side whose line is not up, not fresh, or
+    stands at another price than the one asked about: that size belongs to a price nobody is being quoted."""
+    from ibkr import ticks
+
+    ticker = ticks.get_ticker(symbol) if ticks.is_fresh(symbol, PRACTICE_LIVE_FRESH_SEC) else None
+
+    def at(side: str, price: float | None) -> float | None:
+        if price is None or _positive(getattr(ticker, side, None)) != price:
+            return None
+        return _positive(getattr(ticker, f"{side}Size", None))
+
+    return at("bid", bid), at("ask", ask)
+
+
 def _positive(value: Any) -> float | None:
     try:
         x = float(value)
@@ -128,6 +146,8 @@ def gather(symbol: str, venue: str, *, borrow: dict[str, Any] | None = None, now
     snap = borrow if borrow is not None else shortability.for_order(sym)
     ssr.request_history(sym, at, urgent=True)
     answer = whatif.answer_for(sym, "SELL", now=time.time())
+    bid_size, ask_size = _sizes(sym, bid, ask)
     return Facts(venue=venue, symbol=sym, now=at, replay=False, borrow=snap, borrow_why=None,
                  whatif=answer, ssr=ssr.live(sym, at), halt=halts.live(sym, at), bid=bid, ask=ask, last=last,
-                 whatif_error=None if answer is not None else whatif.last_error(sym, "SELL"))
+                 whatif_error=None if answer is not None else whatif.last_error(sym, "SELL"),
+                 bid_size=bid_size, ask_size=ask_size)

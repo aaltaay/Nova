@@ -21,8 +21,9 @@ TRADER_DAY_STOP = "TRADER_DAY_STOP"
 TRADER_PAST_FLAT_BY = "TRADER_PAST_FLAT_BY"
 TRADER_OPERATOR_ONLY = "TRADER_OPERATOR_ONLY"
 TRADER_UNKNOWN = "TRADER_UNKNOWN"
-# The door refuses an AI trader's new order while its switch is Off.
+# The door refuses an AI trader's new order while its switch is Off, and a short from one at any time.
 TRADER_OFF = "TRADER_OFF"
+TRADER_LONG_ONLY = "TRADER_LONG_ONLY"
 
 # The one venue an AI trader opens trades on. While its switch is On and the desk shows another venue it is paused
 # (``traders.pause``, ADR 072 Amendments 3 and 4); ``TRADER_PAUSED`` is that reason, and the cancel code of an

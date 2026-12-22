@@ -74,9 +74,9 @@ def working(*, with_handed: bool = True) -> list[dict[str, Any]]:
 
 
 def entries(rows: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
-    """Its working entries: a buy that is not an exit leg."""
+    """Its working entries: orders that open or add, never an exit leg or a close."""
     live = working() if rows is None else rows
-    return [r for r in live if str(r.get("side") or "").upper() == "BUY" and r.get("leg_role") in (None, "parent")]
+    return [r for r in live if r.get("effect") == "opens" and r.get("leg_role") in (None, "parent")]
 
 
 def stop_of(symbol: str, rows: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:

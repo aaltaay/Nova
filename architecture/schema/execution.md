@@ -240,7 +240,8 @@ All buy/sell/cancel/replace requests enter `execution.service.execute` with:
 **Origins under ADR 072 (three traders, `traders.md`).** Built in batch 3: `takeover` is in the origins; the cancels
 it names are the practice broker's own, made inside the placement or the switch's Off (source `cancel_working`, code
 `TAKEOVER`, never a second send through the door), and `venue_door` refuses any `brain` send to Live beside
-`claude`'s. The door refuses a new order stamped `claude` or `brain` while its switch is Off (`TRADER_OFF`). Built
+`claude`'s. The door refuses a new order stamped `claude` or `brain` while its switch is Off (`TRADER_OFF`), and a
+short entry stamped either at any time (`TRADER_LONG_ONLY`, ADR 072 Amendment 6). Built
 with the brain's door (`bot.md`): `brain` is in the origins: the
 brain's entries, stop moves, closes and cancels through its door, on Paper (its Sim door is still to come) -- `venue_door` refuses any
 `brain` send to Live, as it does `claude`'s ("Neither Claude nor the brain trades Live."). `loss_limit_claude` and

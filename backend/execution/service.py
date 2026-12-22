@@ -30,7 +30,7 @@ from execution import retired_senders as _retired
 from traders import door as _trader_door
 from execution import venue_door, verification_gate
 from constants_nova_os import BOTS_RETIRED_CODE
-from constants_traders import TRADER_OFF
+from constants_traders import TRADER_LONG_ONLY, TRADER_OFF
 from execution.venue_door import commit_position as _commit_position
 from ibkr import client as _client
 import loop_lag as _loop_lag
@@ -232,6 +232,8 @@ async def execute(
             return _reject(execution_id, cmd, timings, retired_why, BOTS_RETIRED_CODE)
         if off_why := _trader_door.refusal(cmd):  # ADR 072: a switched-off AI trader sends nothing new
             return _reject(execution_id, cmd, timings, off_why, TRADER_OFF)
+        if short_why := _trader_door.short_refusal(cmd):  # ADR 072 Amendment 6: Claude and the brain are long only
+            return _reject(execution_id, cmd, timings, short_why, TRADER_LONG_ONLY)
         targeted = cmd.target_venue is not None     # the desk may show another venue: never "moved"
         if not targeted and (why := venue_door.wrong_venue(cmd, send_venue)):
             return _reject(execution_id, cmd, timings, why, venue_door.VENUE_CHANGED)

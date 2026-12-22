@@ -2,7 +2,7 @@
 ``app_runtime_tasks``.
 
 - **Flat by.** At the brain's flat-by time (``trader-limits.json``, 15:55 ET) Nova cancels the brain's working
-  orders and sells its shares on Paper, whatever its switch says. A stock handed to the operator is the operator's:
+  orders and closes its shares on Paper, whatever its switch says. A stock handed to the operator is the operator's:
   its shares stay and its stop and target keep resting.
 - **A program that stopped answering** is said once on the brain's stream. Nothing is sold for it: its stop and
   target keep resting.
@@ -22,6 +22,7 @@ from brain.constants_brain import BRAIN_ORIGIN, BRAIN_TICK_SEC
 
 logger = logging.getLogger(__name__)
 _FLAT_RETRY_SEC = 60.0
+_EPS = 1e-9
 _last_flat_try = 0.0
 _seen: dict[str, float] | None = None
 
@@ -50,27 +51,37 @@ async def _flat_by(now: float) -> None:
     if problems:
         session.event("flat_by", f"Flat by {flat_by} ET: Nova could not close everything -- {'; '.join(problems)}")
     else:
-        session.event("flat_by", f"Flat by {flat_by} ET: Nova cancelled the brain's orders and sold its shares")
+        session.event("flat_by", f"Flat by {flat_by} ET: Nova cancelled the brain's orders and closed its trade")
+
+
+def _change(sym: str, was: float, now_qty: float, cost: float | None) -> tuple[str, str]:
+    """``(kind, words)`` for the brain's shares in ``sym`` going from ``was`` to ``now_qty`` (below 0 is a short):
+    ``fill`` when the position grew, ``close`` when it shrank."""
+    grew = abs(now_qty) > abs(was)
+    if now_qty > was:
+        verb = "Bought back" if was < -_EPS else "Bought"
+    else:
+        verb = "Sold" if was > _EPS else "Sold short"
+    left = "flat" if abs(now_qty) <= _EPS else f"{'holds' if now_qty > 0 else 'short'} {abs(now_qty):g}"
+    at = f" at {cost:.4g}" if grew and cost is not None else ""
+    return ("fill" if grew else "close"), f"{verb} {abs(now_qty - was):g} {sym}; {left}{at}"
 
 
 def _fills() -> None:
     """Say each change in the brain's position on its stream."""
     global _seen
     try:
-        held = {sym: lot["qty"] for sym, lot in book.positions(with_handed=True).items()}
-        costs = {sym: lot["avg_cost"] for sym, lot in book.positions(with_handed=True).items()}
+        lots = book.positions(with_handed=True)
     except book.ReadError:
         return
-    before, _seen = _seen, held
+    before, _seen = _seen, {sym: lot["qty"] for sym, lot in lots.items()}
     if before is None:
         return
-    for sym in sorted(set(before) | set(held)):
-        was, now_qty = before.get(sym, 0.0), held.get(sym, 0.0)
-        if now_qty > was + 1e-9:
-            session.event("fill", f"Bought {now_qty - was:g} {sym}; holds {now_qty:g} at {costs[sym]:.4g}", sym)
-        elif now_qty < was - 1e-9:
-            rest = f"holds {now_qty:g}" if now_qty > 1e-9 else "flat"
-            session.event("close", f"Sold {was - now_qty:g} {sym}; {rest}", sym)
+    for sym in sorted(set(before) | set(lots)):
+        was, now_qty = before.get(sym, 0.0), _seen.get(sym, 0.0)
+        if abs(now_qty - was) > _EPS:
+            kind, words = _change(sym, was, now_qty, lots[sym]["avg_cost"] if sym in lots else None)
+            session.event(kind, words, sym)
 
 
 def _wake() -> None:

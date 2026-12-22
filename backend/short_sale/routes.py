@@ -61,6 +61,7 @@ async def get_short_check(
         "rules": [v.as_dict() for v in verdicts],
         "facts": {
             "bid": facts.bid, "ask": facts.ask, "last": facts.last,
+            "bid_size": facts.bid_size, "ask_size": facts.ask_size,
             "borrow": None if facts.borrow is None else {
                 "shares": facts.borrow.get("shortable_shares"), "state": facts.borrow.get("state"),
                 "age_sec": facts.borrow.get("age_sec"), "stale": facts.borrow.get("stale"),

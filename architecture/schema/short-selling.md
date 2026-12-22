@@ -185,11 +185,14 @@ proof readiness never grant or refuse permission (2026-10-13 amendment), and a b
 - **The check, read-only** (`short_sale/routes.py`). `GET /api/short-check/{symbol}?qty=&price=&stop=&target=`
   answers `{schema_version: 1, symbol, venue, generated_at, now, replay, ok, first: {text, code} | null,
   rules: [{id, label, ok, state: "ok" | "bad" | "unknown" | "info", text, code, value, numbers}], facts:
-  {bid, ask, last, borrow: {shares, state, age_sec, stale, source: "live" | "recorded"} | null, whatif:
+  {bid, ask, last, bid_size, ask_size, borrow: {shares, state, age_sec, stale, source: "live" | "recorded"} | null, whatif:
   {...} | null, whatif_error, ssr: {state, effective_on, text, since, trigger, prior_close, low}, halt:
   {state, text, resumed_at, until, side, source}, hours: {date, half_day, open, last_short, cover, close} |
   null}}` -- the verdict the door would give, for the desk venue. Asking places nothing; it may wait up to
-  `SHORT_WHATIF_TIMEOUT_SEC` (2 s) for IBKR's what-if, as no order waits on it.
+  `SHORT_WHATIF_TIMEOUT_SEC` (2 s) for IBKR's what-if, as no order waits on it. `bid_size` / `ask_size` are the
+  shares IBKR's Level 1 shows at that `bid` and that `ask`: how much of the short could sell there now. `null` when
+  the line is not up or not fresh, when it stands at another price (a size is never said for a price it does not
+  belong to), and in a replay. No rule reads them.
 - **Never past flat at the fill.** The practice broker cancels a cover that would buy past the short when its
   print arrives (`PRACTICE_OVERCOVER`: "A cover never buys past flat: Nova never turns a short into a long"),
   as it cancels a SELL past the long (`PRACTICE_NO_SHORTS`, QA R42).

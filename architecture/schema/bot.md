@@ -1017,7 +1017,7 @@ readable; old lines keep their kinds.
 this PC. It reaches Nova on loopback with the desk's `X-Nova-Api-Key` and its own `X-Nova-Brain-Session` id; the first
 id to claim holds the door until its heartbeat is `BRAIN_HEARTBEAT_STALE_SEC` (30 s) old. Every order it sends is
 stamped origin `brain` (source `bot` for an entry, as Claude's are) and passes the same door as every order (the
-padlock, Freeze, the owners' rules and budget, `TRADER_OFF`). The old `POST /api/bot/action` stays closed: its kinds
+padlock, Freeze, the owners' rules and budget, `TRADER_OFF`, `TRADER_LONG_ONLY`). The old `POST /api/bot/action` stays closed: its kinds
 were the bots' hotkeys, sized by sleeves and lists that retired with them.
 
 - `GET /api/brain` -> `{schema_version: 1, generated_at, venue, switch: {on, can_turn_on, why_not_on}, connected,
@@ -1049,8 +1049,8 @@ were the bots' hotkeys, sized by sleeves and lists that retired with them.
   `BRAIN_STALE` (ADR 045: the lane's Level 2, quote or tape is behind). The owners' rules and its budget refuse at the
   execution door as for anyone.
 - `POST /api/brain/stop {symbol, stop}` raises its resting stop (a stop only moves up); `POST /api/brain/cancel {order_id}` cancels one of
-  its own working orders; `POST /api/brain/close {symbol, why?}` cancels its working orders there and sells its
-  shares at market (source `flatten`, origin `brain`). These three always go: a close is never refused by the
+  its own working orders; `POST /api/brain/close {symbol, why?}` cancels its working orders there and closes its
+  shares at market: a long is sold, a short bought back (source `flatten`, origin `brain`; ADR 072 Amendment 6). These three always go: a close is never refused by the
   switch, the day stop or the clock. All three name Paper (`target_venue: "paper"`), so they also go while the desk
   is on Live or Sim (ADR 072 Amendment 3): there the brain opens nothing, and its open Paper trade keeps its exits.
   The stop raise is a `replace` with source `cancel_working`, which the door admits only as the brain's own resting
@@ -1058,7 +1058,7 @@ were the bots' hotkeys, sized by sleeves and lists that retired with them.
 - **The day stop and flat by.** Until the loss lines land (ADR 072 build order 4) the brain's day stop is
   `BRAIN_DAY_STOP_USD` (-$500) on its own book's realised and open P&L today: at it the brain reads Done for today,
   no new entry until 04:00 ET, its open trade keeps its exits, and On is refused (`TRADER_DAY_STOP`). At its
-  `flat_by` (`trader-limits.json`, 15:55 ET) Nova cancels its working orders and sells its shares (`brain.watcher`,
+  `flat_by` (`trader-limits.json`, 15:55 ET) Nova cancels its working orders and closes its shares (`brain.watcher`,
   every `BRAIN_TICK_SEC`), unless they were handed to you.
 - **The morning wake.** The same watcher turns the brain's switch On once each trading day from 04:00 ET, unless
   you set it that day (`traders.md` "The switches", ADR 072 Amendment 2). The brain's program never flips it.
