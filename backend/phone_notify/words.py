@@ -163,6 +163,16 @@ def loss_limit(event: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def gateway_login(last: bool) -> dict[str, Any]:
+    """This week's IBKR login was just asked for. IBKR's own prompt is in IBKR Mobile, good for three minutes."""
+    return {
+        "title": "Approve this week's IBKR login",
+        "body": _join(["Open IBKR Mobile now: the request is good for 3 minutes", "Last request tonight" if last else None]),
+        "tag": "gateway-login",
+        "hash": "#/account",
+    }
+
+
 def test(now: float) -> dict[str, Any]:
     at = datetime.fromtimestamp(now, _ET).strftime("%H:%M:%S")
     return {

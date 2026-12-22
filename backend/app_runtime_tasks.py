@@ -41,6 +41,7 @@ from ibkr import scanner_session as _scanner_session
 from ibkr import scanner_stream as _scanner_stream
 from ibkr import ticks as _ibkr_ticks
 from ibkr import nasdaq_halt_feed as _nasdaq_halt_feed
+from ibkr import weekly_login as _weekly_login
 from ibkr_bridge import (
     get_ibkr_detail_symbols,
     hod_stream_symbols,
@@ -150,6 +151,9 @@ def spawn_runtime_tasks() -> list[asyncio.Task]:
     # Followed traders: start the feed's scheduled task again when the feed stops (NOVA_FOLLOW_FEED_TASK).
     if _followed_keeper.task_name():
         factories.append(("followed_traders.keeper", _followed_keeper.run))
+    # IBKR's weekly phone login, asked for on Sunday evening at the operator's time (NOVA_WEEKLY_LOGIN_AT).
+    if _weekly_login.ask_minute() is not None:
+        factories.append(("ibkr.weekly_login", _weekly_login.run))
     if maintenance_enabled():
         factories.append(("archive.maintenance", archive_maintenance_loop))
         logger.info("archive.maintenance: enabled (ARCHIVE_MAINTENANCE_ENABLED)")

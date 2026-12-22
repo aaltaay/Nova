@@ -93,7 +93,7 @@ inside the running process. So:
 | Event | Phone login? |
 |---|---|
 | Gateway's own 11:45 PM restart | No -- IBC logs `autorestart file found ...: authentication will not be required` |
-| IBKR's weekly re-auth (weekend) | Yes |
+| IBKR's weekly re-auth (Sunday 01:00 ET; felt at that night's 11:45 PM restart) | Yes -- see "The weekly login on Sunday evening" |
 | **PC restart or power-off** (Windows Update, the Start menu, the power button, a power cut) | **Yes** |
 | Gateway closed, crashed, or killed | Yes |
 | Nova's "Start fresh login" | Yes (on purpose) |
@@ -110,6 +110,33 @@ On 2026-09-23 Windows Update restarted the desk at 02:29 ET to install an
 optional preview update. The 11:45 PM restart had worked; the reboot ended it.
 To keep Windows from doing that, see `docs/live-desk-sync.md`, "Keep Windows
 from restarting the desk".
+
+## The weekly login on Sunday evening
+
+IBKR ends the saved login once a week. Left alone, the Gateway finds out at its
+11:45 PM restart on Sunday and the phone prompt comes in the night. On Monday
+2026-12-21 it came at 02:40 and was approved at 10:58, so the desk had no
+prices all premarket. A login made on Sunday after 01:00 ET is already the new
+week's: the one of Sunday 2026-11-08 lasted through every nightly restart to
+the next weekend.
+
+To have Nova ask while you are awake, set a time in `.env` (New York time) and
+reload the backend:
+
+```text
+NOVA_WEEKLY_LOGIN_AT=19:00
+```
+
+At that time on Sunday Nova starts a fresh login, as "Start fresh login" does,
+and notifies your phone if you turned the phone's notifications on. Approve it
+in IBKR Mobile within three minutes. If you miss it, Nova asks once more 45
+minutes later, then leaves it to you: use "Start fresh login" when you are
+ready. It does nothing when the Gateway was already started with a fresh login
+that Sunday. The desk has no prices from the moment it asks until you approve.
+Not set, Nova never asks. Desk diagnostics, "IBC login / 2FA", says the time it
+is set to, or that the time cannot be read.
+
+A PC restart after that login still ends it (see the table above).
 
 ## Open live / Open paper from Nova
 
