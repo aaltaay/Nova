@@ -249,6 +249,88 @@ def test_nova_sells_the_brains_shares_at_its_flat_by_time(paper):
     assert kinds[:3] == ["close", "flat_by", "fill"]
 
 
+def _short_on_its_book(p, qty: int = 500) -> None:
+    """A short the brain's own door never sends: put on its book straight at Paper's broker, its buy stop resting."""
+    got = p.broker.place_bracket("SMPL", "SELL", qty, 4.19, None, 5.40, source="bot", origin="brain", short_entry=True)
+    assert got["ok"] and book.positions()["SMPL"]["qty"] == -qty, got
+    assert [(r["leg_role"], r["side"]) for r in book.working()] == [("stop", "BUY")]
+
+
+def test_close_buys_a_short_back_and_never_leaves_it_without_its_stop(paper):
+    """Close used to cancel the short's buy stop, buy nothing back and answer that it had closed."""
+    h = _brain(paper)
+    _short_on_its_book(paper)
+    closed = paper.client.post("/api/brain/close", headers=h, json={"symbol": "SMPL", "why": "out"})
+    assert closed.status_code == 200, closed.text
+    assert book.positions() == {} and book.working() == [] and closed.json()["position"] is None
+    last = paper.broker.closed_orders()[0]
+    assert (last["side"], last["qty"], last["order_source"], last["order_origin"]) == ("BUY", 500.0, "flatten", "brain")
+
+
+@pytest.mark.parametrize("desk", ["paper", "live"])
+def test_flat_by_buys_a_short_back_and_says_each_step(paper, desk):
+    """The pass that saw a short bought back failed on its cost, so its line was lost and flat by was skipped."""
+    asyncio.run(watcher.run_pass(now=0.0))                              # the watcher's first look: flat
+    _short_on_its_book(paper)
+    asyncio.run(watcher.run_pass(now=1.0))
+    set_venue(desk, persist=False)
+    paper.market.now = at("15:55:30")
+    asyncio.run(watcher.run_pass(now=1000.0))
+    assert book.positions() == {} and book.working() == []
+    asyncio.run(watcher.run_pass(now=1005.0))
+    kinds = ("fill", "flat_by", "close")
+    said = [(e["kind"], e["text"]) for e in session.events(paper.market.now) if e["kind"] in kinds]
+    assert said == [("close", "Bought back 500 SMPL; flat"),
+                    ("flat_by", "Flat by 15:55 ET: Nova cancelled the brain's orders and closed its trade"),
+                    ("fill", "Sold short 500 SMPL; short 500 at 4.19")]
+
+
+def test_a_resting_short_is_an_entry_and_a_resting_cover_is_not(paper):
+    paper.market.px["SMPL"] = [4.20, 4.19, 4.21]
+    resting = paper.broker.place_bracket("SMPL", "SELL", 100, 4.40, None, 5.40, source="bot", origin="brain",
+                                         short_entry=True)
+    assert [r["order_id"] for r in book.entries()] == [resting["order_id"]]
+    assert paper.broker.cancel(resting["order_id"])["ok"] and book.entries() == []
+    _short_on_its_book(paper)
+    cover = paper.broker.place("SMPL", "BUY", 200, "LMT", limit_price=3.50, source="bot", origin="brain")
+    assert cover["ok"] and book.entries() == []                         # it closes: never "one position at a time"
+
+
+def test_a_shorts_stop_cannot_be_moved_through_the_brains_door(paper):
+    """A stop only moves up, and up is further from a short: the door's own check refuses it."""
+    h = _brain(paper)
+    _short_on_its_book(paper)
+    for stop in (6.50, 5.00):
+        got = paper.client.post("/api/brain/stop", headers=h, json={"symbol": "SMPL", "stop": stop})
+        assert got.status_code == 409, got.text
+    assert float(book.stop_of("SMPL")["stop_price"]) == 5.40
+
+
+@pytest.mark.parametrize("trader", ["brain", "claude"])
+def test_the_order_door_refuses_a_short_from_an_ai_trader(paper, trader):
+    from execution.models import ExecutionCommand
+    from traders import switches
+
+    switches.set_switch(trader, True, "test")
+    receipt = asyncio.run(service.execute(ExecutionCommand(
+        operation="bracket", idempotency_key=f"short-{trader}", source="bot", origin=trader, symbol="SMPL", side="SELL",
+        qty=100.0, order_type="LMT", limit_price=4.19, entry_price=4.19, stop_price=5.40, short_entry=True,
+        skip_risk=True, expected_venue="paper"), wait_ack=False))
+    assert receipt.ok is False and receipt.reason_code == "TRADER_LONG_ONLY" and "is long only" in receipt.error
+    assert paper.broker.ledger.held_qty("SMPL") == 0 and paper.broker.working_orders() == []
+
+
+@pytest.mark.parametrize("was,now,said", [
+    (0, 500, ("fill", "Bought 500 SMPL; holds 500 at 4.21")), (500, 800, ("fill", "Bought 300 SMPL; holds 800 at 4.21")),
+    (800, 300, ("close", "Sold 500 SMPL; holds 300")), (300, 0, ("close", "Sold 300 SMPL; flat")),
+    (0, -200, ("fill", "Sold short 200 SMPL; short 200 at 4.21")),
+    (-200, -300, ("fill", "Sold short 100 SMPL; short 300 at 4.21")),
+    (-300, -100, ("close", "Bought back 200 SMPL; short 100")), (-100, 0, ("close", "Bought back 100 SMPL; flat")),
+])
+def test_the_stream_says_each_change_in_words(was, now, said):
+    assert watcher._change("SMPL", was, now, None if now == 0 else 4.21) == said
+
+
 def test_off_hands_the_trade_to_you_and_the_brain_leaves_it_alone(paper):
     h = _brain(paper)
     assert paper.client.post("/api/brain/order", headers=h, json=GOOD).status_code == 200

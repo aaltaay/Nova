@@ -81,6 +81,17 @@ def test_the_door_refuses_a_switched_off_traders_new_order_but_never_a_cancel_or
     assert door.refusal(_cmd("claude")) is None
 
 
+@pytest.mark.parametrize("trader,name", [("claude", "Claude"), ("brain", "The brain")])
+def test_the_door_refuses_a_short_from_either_ai_trader_on_or_off(paper_desk, trader, name) -> None:
+    short = SimpleNamespace(origin=trader, operation="bracket", source="bot", short_entry=True)
+    for on in (False, True):
+        switches.set_switch(trader, on, "you")
+        assert door.short_refusal(short) == f"{name} is long only: it never opens a short. Nothing was sent."
+    assert door.short_refusal(_cmd(trader)) is None                  # a buy, or a cover: never a short entry
+    yours = SimpleNamespace(origin=None, operation="bracket", source="manual", short_entry=True)
+    assert door.short_refusal(yours) is None                         # your own short is the short check's to judge
+
+
 def test_a_stored_bots_trade_reads_as_the_book_it_is_now() -> None:
     from journal.split import book_of_trade, bot_of_trade, holders
 

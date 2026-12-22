@@ -93,7 +93,8 @@ a handed position (`OWNERS_TRADERS_STOCK`). A retired bot's shares still open at
   `cancel_working`, code `TAKEOVER`; an entry's waiting exits go with it), Claude's armed breaks and reflexes; its
   exit legs keep resting; Claude's guard skips the stock. The door refuses any new order stamped `claude` or `brain`
   while its switch is Off (`TRADER_OFF`, `traders.door`); cancels, Nova's protective sources and the trader's own
-  loss line's Auto sell still go. Each step is an event on the trader's stream (`switch_off`, `handed`: "The brain is off: its 200
+  loss line's Auto sell still go. On or Off, the door refuses a short from either (`TRADER_LONG_ONLY`, ADR 072
+  Amendment 6): both are long only. Each step is an event on the trader's stream (`switch_off`, `handed`: "The brain is off: its 200
   XLAB are yours to close. Its stop at 4.19 keeps resting.").
 
 **Paused** (`backend/traders/pause.py`, ADR 072 Amendments 3 and 4). An AI trader opens trades on `TRADER_VENUE`

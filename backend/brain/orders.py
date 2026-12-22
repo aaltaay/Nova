@@ -4,7 +4,8 @@
   fill is never unprotected. Source ``bot``, origin ``brain``, on the desk's venue, which must be Paper
   (``expected_venue``; ``venue_door`` refuses any ``brain`` send elsewhere).
 - A **stop move** is a price-only replace of the brain's own stop leg, upward (source ``cancel_working``).
-- A **close** is a protective flatten (source ``flatten``, market) and a **cancel** is source ``cancel_working``.
+- A **close** is a protective flatten (source ``flatten``, market): a long is sold, a short bought back. The brain
+  opens no short (the door refuses one, Amendment 6). A **cancel** is source ``cancel_working``.
   All three name Paper (``target_venue``), so they reach the brain's trade whatever the desk shows (ADR 072
   Amendment 3).
 """
@@ -72,22 +73,23 @@ async def cancel(order_id: int, symbol: str) -> Any:
         symbol=symbol.upper(), order_id=int(order_id), target_venue=BRAIN_VENUE, origin=BRAIN_ORIGIN))
 
 
-async def sell(symbol: str, qty: float) -> Any:
-    """Sell ``qty`` of the brain's shares at market on Paper. While the desk is on Paper the close also carries
-    ``intent: "flatten"``, which the door holds to the position less closes already working."""
+async def flatten(symbol: str, qty: float) -> Any:
+    """Close the brain's ``qty`` shares at market on Paper: above 0 sells them, below 0 buys a short back. While the
+    desk is on Paper the close also carries ``intent: "flatten"``, which the door holds to the position less closes
+    already working."""
     from sim.mode import venue
 
     return await _execute(ExecutionCommand(
-        operation="place", idempotency_key=_key("close"), source="flatten", symbol=symbol.upper(), side="SELL",
-        qty=float(qty), order_type="MKT", outside_rth=True, skip_risk=True, target_venue=BRAIN_VENUE,
-        origin=BRAIN_ORIGIN, setup=f"{BRAIN_SETUP_PREFIX}close",
+        operation="place", idempotency_key=_key("close"), source="flatten", symbol=symbol.upper(),
+        side="SELL" if qty > 0 else "BUY", qty=abs(float(qty)), order_type="MKT", outside_rth=True, skip_risk=True,
+        target_venue=BRAIN_VENUE, origin=BRAIN_ORIGIN, setup=f"{BRAIN_SETUP_PREFIX}close",
         intent="flatten" if venue() == BRAIN_VENUE else None))
 
 
 async def close(symbol: str | None = None) -> list[str]:
-    """Cancel the brain's working orders (on ``symbol``, or everywhere) and sell its own shares there at market;
-    return what failed, in words. A stock handed to the operator is left alone, its resting stop and target
-    included: the shares are the operator's to close and their exits keep protecting them."""
+    """Cancel the brain's working orders (on ``symbol``, or everywhere) and close its own shares there at market,
+    long or short; return what failed, in words. A stock handed to the operator is left alone, its resting stop and
+    target included: the shares are the operator's to close and their exits keep protecting them."""
     from brain import book
 
     sym = (symbol or "").upper() or None
@@ -102,10 +104,9 @@ async def close(symbol: str | None = None) -> list[str]:
         for held, lot in book.positions().items():
             if sym and held != sym:
                 continue
-            if lot["qty"] > 0:
-                receipt = await sell(held, lot["qty"])
-                if why := receipt_error(receipt):
-                    problems.append(f"close {held}: {why}")
+            receipt = await flatten(held, lot["qty"])
+            if why := receipt_error(receipt):
+                problems.append(f"close {held}: {why}")
     except book.ReadError:
         logger.warning("BRAIN close: Paper could not be read", exc_info=True)
         problems.append(BRAIN_UNREAD_TEXT)
